@@ -6,14 +6,66 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		F9EAD7D92F9A56EB001537AB /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F9EAD7D82F9A56EB001537AB /* WidgetKit.framework */; };
+		F9EAD7DB2F9A56EB001537AB /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F9EAD7DA2F9A56EB001537AB /* SwiftUI.framework */; };
+		F9EAD7E62F9A56EE001537AB /* CalorieTrackerWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F9EAD7D62F9A56EB001537AB /* CalorieTrackerWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F9EAD7E42F9A56EE001537AB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F9967E5F2F80962F00C4FE96 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F9EAD7D52F9A56EB001537AB;
+			remoteInfo = CalorieTrackerWidgetExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		F9EAD7E72F9A56EE001537AB /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F9EAD7E62F9A56EE001537AB /* CalorieTrackerWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		F9967E672F80962F00C4FE96 /* Calorie Tracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Calorie Tracker.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		F9EAD7D62F9A56EB001537AB /* CalorieTrackerWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CalorieTrackerWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F9EAD7D82F9A56EB001537AB /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = /System/Library/Frameworks/WidgetKit.framework; sourceTree = "<absolute>"; };
+		F9EAD7DA2F9A56EB001537AB /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = /System/Library/Frameworks/SwiftUI.framework; sourceTree = "<absolute>"; };
+		F9EAD7EC2F9A582F001537AB /* CalorieTrackerWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CalorieTrackerWidgetExtension.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		F9EAD7EA2F9A56EE001537AB /* Exceptions for "CalorieTrackerWidget" folder in "CalorieTrackerWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = F9EAD7D52F9A56EB001537AB /* CalorieTrackerWidgetExtension */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		F9967E692F80962F00C4FE96 /* Calorie Tracker */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = "Calorie Tracker";
+			sourceTree = "<group>";
+		};
+		F9EAD7DC2F9A56EB001537AB /* CalorieTrackerWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				F9EAD7EA2F9A56EE001537AB /* Exceptions for "CalorieTrackerWidget" folder in "CalorieTrackerWidgetExtension" target */,
+			);
+			path = CalorieTrackerWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -26,13 +78,25 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F9EAD7D32F9A56EB001537AB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F9EAD7DB2F9A56EB001537AB /* SwiftUI.framework in Frameworks */,
+				F9EAD7D92F9A56EB001537AB /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		F9967E5E2F80962F00C4FE96 = {
 			isa = PBXGroup;
 			children = (
+				F9EAD7EC2F9A582F001537AB /* CalorieTrackerWidgetExtension.entitlements */,
 				F9967E692F80962F00C4FE96 /* Calorie Tracker */,
+				F9EAD7DC2F9A56EB001537AB /* CalorieTrackerWidget */,
+				F9EAD7D72F9A56EB001537AB /* Frameworks */,
 				F9967E682F80962F00C4FE96 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,8 +105,18 @@
 			isa = PBXGroup;
 			children = (
 				F9967E672F80962F00C4FE96 /* Calorie Tracker.app */,
+				F9EAD7D62F9A56EB001537AB /* CalorieTrackerWidgetExtension.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		F9EAD7D72F9A56EB001537AB /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				F9EAD7D82F9A56EB001537AB /* WidgetKit.framework */,
+				F9EAD7DA2F9A56EB001537AB /* SwiftUI.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -55,10 +129,12 @@
 				F9967E632F80962F00C4FE96 /* Sources */,
 				F9967E642F80962F00C4FE96 /* Frameworks */,
 				F9967E652F80962F00C4FE96 /* Resources */,
+				F9EAD7E72F9A56EE001537AB /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				F9EAD7E52F9A56EE001537AB /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				F9967E692F80962F00C4FE96 /* Calorie Tracker */,
@@ -69,6 +145,28 @@
 			productName = "Calorie Tracker";
 			productReference = F9967E672F80962F00C4FE96 /* Calorie Tracker.app */;
 			productType = "com.apple.product-type.application";
+		};
+		F9EAD7D52F9A56EB001537AB /* CalorieTrackerWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F9EAD7EB2F9A56EE001537AB /* Build configuration list for PBXNativeTarget "CalorieTrackerWidgetExtension" */;
+			buildPhases = (
+				F9EAD7D22F9A56EB001537AB /* Sources */,
+				F9EAD7D32F9A56EB001537AB /* Frameworks */,
+				F9EAD7D42F9A56EB001537AB /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				F9EAD7DC2F9A56EB001537AB /* CalorieTrackerWidget */,
+			);
+			name = CalorieTrackerWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = CalorieTrackerWidgetExtension;
+			productReference = F9EAD7D62F9A56EB001537AB /* CalorieTrackerWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -81,6 +179,9 @@
 				LastUpgradeCheck = 2640;
 				TargetAttributes = {
 					F9967E662F80962F00C4FE96 = {
+						CreatedOnToolsVersion = 26.4;
+					};
+					F9EAD7D52F9A56EB001537AB = {
 						CreatedOnToolsVersion = 26.4;
 					};
 				};
@@ -100,12 +201,20 @@
 			projectRoot = "";
 			targets = (
 				F9967E662F80962F00C4FE96 /* Calorie Tracker */,
+				F9EAD7D52F9A56EB001537AB /* CalorieTrackerWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		F9967E652F80962F00C4FE96 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F9EAD7D42F9A56EB001537AB /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -122,7 +231,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F9EAD7D22F9A56EB001537AB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F9EAD7E52F9A56EE001537AB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F9EAD7D52F9A56EB001537AB /* CalorieTrackerWidgetExtension */;
+			targetProxy = F9EAD7E42F9A56EE001537AB /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		F9967E702F80963300C4FE96 /* Debug */ = {
@@ -246,6 +370,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker/Calorie Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = QBMYSG6ZV6;
@@ -254,6 +379,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Calorie-Tracker-Info.plist";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -290,6 +416,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker/Calorie Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = QBMYSG6ZV6;
@@ -298,6 +425,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Calorie-Tracker-Info.plist";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -329,6 +457,94 @@
 			};
 			name = Release;
 		};
+		F9EAD7E82F9A56EE001537AB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = CalorieTrackerWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QBMYSG6ZV6;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = CalorieTrackerWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = CalorieTrackerWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.4;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "ewew.design.Calorie-Tracker.CalorieTrackerWidget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 26.4;
+			};
+			name = Debug;
+		};
+		F9EAD7E92F9A56EE001537AB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = CalorieTrackerWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QBMYSG6ZV6;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = CalorieTrackerWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = CalorieTrackerWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.4;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "ewew.design.Calorie-Tracker.CalorieTrackerWidget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 26.4;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -346,6 +562,15 @@
 			buildConfigurations = (
 				F9967E732F80963300C4FE96 /* Debug */,
 				F9967E742F80963300C4FE96 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F9EAD7EB2F9A56EE001537AB /* Build configuration list for PBXNativeTarget "CalorieTrackerWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F9EAD7E82F9A56EE001537AB /* Debug */,
+				F9EAD7E92F9A56EE001537AB /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
