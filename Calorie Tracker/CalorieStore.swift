@@ -68,6 +68,7 @@ enum WidgetDataManager {
         defaults?.set(consumed, forKey: "todayCalories")
         defaults?.set(goal, forKey: "dailyGoal")
         WidgetCenter.shared.reloadAllTimelines()
+        AppIconProgressManager.update(consumed: consumed, goal: goal)
     }
 }
 

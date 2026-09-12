@@ -129,9 +129,17 @@ struct ContentView: View {
     @State private var showMealView = false
     @State private var viewMode: ViewMode = .daily
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     private var isCompact: Bool {
         horizontalSizeClass == .compact
+    }
+
+    /// Fingerprint of calendar-today intake so edits (not just add/delete) refresh widget + icon.
+    private var todayIntakeSignature: Int {
+        allEntries
+            .filter { Calendar.current.isDateInToday($0.date) }
+            .reduce(0) { $0 &+ $1.calories &* 31 &+ $1.persistentModelID.hashValue }
     }
 
     private var dailyGoal: Int {
@@ -197,8 +205,11 @@ struct ContentView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: showingSpeechSheet)
         .onAppear { updateWidgetData() }
-        .onChange(of: allEntries.count) { updateWidgetData() }
+        .onChange(of: todayIntakeSignature) { updateWidgetData() }
         .onChange(of: dailyGoal) { updateWidgetData() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { updateWidgetData() }
+        }
         .onOpenURL { url in
             if url.scheme == "calorietracker" && url.host == "voice" {
                 showingSpeechSheet = true
@@ -230,7 +241,7 @@ struct ContentView: View {
     // MARK: - Compact Layout (iPhone)
 
     private var compactLayout: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
             ScrollView {
                 VStack(spacing: 16) {
                     ZStack {
@@ -281,7 +292,7 @@ struct ContentView: View {
 
                     foodListSection
                         .padding(.horizontal)
-                        .padding(.bottom, 36)
+                        .padding(.bottom, 140)
                 }
                 .padding(.top, 12)
             }
@@ -291,77 +302,113 @@ struct ContentView: View {
         }
     }
 
-    private static let tabBarAddButtonSize: CGFloat = 56
-    private static let tabBarAddButtonOverlap: CGFloat = Self.tabBarAddButtonSize / 2
+    private static let tabBarActionSize: CGFloat = 52
 
     private var bottomTabBar: some View {
-        HStack(spacing: 0) {
-            tabBarItem(for: .plan)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 4)
-            tabBarItem(for: .daily)
-                .frame(maxWidth: .infinity)
+        HStack(spacing: 10) {
             Spacer(minLength: 0)
-                .frame(width: Self.tabBarAddButtonSize + 16)
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity)
-        .background {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(alignment: .top) { Divider() }
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .overlay(alignment: .topTrailing) {
-            addBarButtons
-                .padding(.trailing, 12)
-                .offset(y: -Self.tabBarAddButtonOverlap)
-        }
-    }
+                .allowsHitTesting(false)
 
-    private func tabBarItem(for mode: ViewMode) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                viewMode = mode
-            }
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: mode == .daily ? "circle.dashed" : "chart.bar")
-                    .font(.system(size: 18, weight: viewMode == mode ? .semibold : .regular))
-                Text(mode.rawValue)
-                    .font(.hostGrotesk(11, weight: viewMode == mode ? .semibold : .regular))
-            }
-            .foregroundStyle(viewMode == mode ? Color.scarlet : Color.textPrimary.opacity(0.45))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-        }
-        .buttonStyle(.plain)
-    }
+            tabBarNavPill
 
-    private var addBarButtons: some View {
-        VStack(spacing: 10) {
             Button {
                 showingSpeechSheet = true
             } label: {
                 Image(systemName: "mic")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(Color.textPrimary)
-                    .glassCircleButton(size: Self.tabBarAddButtonSize)
+                    .glassCircleButton(size: Self.tabBarActionSize)
+                    .shadow(color: .black.opacity(0.1), radius: 14, y: 6)
             }
             .buttonStyle(.plain)
 
             Button {
                 showingAddSheet = true
             } label: {
-                LucideIcon(type: .plus, size: 24, strokeWidth: 2.5, color: .white)
-                    .frame(width: Self.tabBarAddButtonSize, height: Self.tabBarAddButtonSize)
+                LucideIcon(type: .plus, size: 22, strokeWidth: 2.5, color: .white)
+                    .frame(width: Self.tabBarActionSize, height: Self.tabBarActionSize)
                     .background(Color.scarlet, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.5))
+                    .shadow(color: Color.scarlet.opacity(0.28), radius: 14, y: 6)
             }
             .buttonStyle(.plain)
         }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
+        .background(alignment: .bottom) {
+            LinearGradient(
+                colors: [
+                    Color(white: 0.97).opacity(0),
+                    Color(white: 0.97).opacity(0.85),
+                    Color(white: 0.97)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 88)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private var tabBarNavPill: some View {
+        HStack(spacing: 0) {
+            tabBarItem(for: .plan)
+            tabBarItem(for: .daily)
+        }
+        .padding(4)
+        .frame(height: Self.tabBarActionSize)
+        .background {
+            Capsule(style: .continuous)
+                .fill(.regularMaterial)
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.5), lineWidth: 0.5)
+                }
+                .shadow(color: .black.opacity(0.1), radius: 14, y: 6)
+        }
+    }
+
+    private func tabBarItem(for mode: ViewMode) -> some View {
+        let isSelected = viewMode == mode
+
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                viewMode = mode
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Group {
+                    if mode == .daily {
+                        MiniCalorieRing(
+                            consumed: todayTotal,
+                            goal: dailyGoal,
+                            size: 18,
+                            lineWidth: 2.5,
+                            dimmed: !isSelected
+                        )
+                    } else {
+                        Image(systemName: "chart.bar")
+                            .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? Color.scarlet : Color.textPrimary.opacity(0.42))
+                    }
+                }
+                .frame(width: 18, height: 18)
+
+                Text(mode.rawValue)
+                    .font(.hostGrotesk(13, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Color.scarlet : Color.textPrimary.opacity(0.42))
+            }
+            .padding(.horizontal, 12)
+            .frame(maxHeight: .infinity)
+            .background {
+                if isSelected {
+                    Capsule(style: .continuous)
+                        .fill(Color.scarlet.opacity(0.10))
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - One Day Summary
