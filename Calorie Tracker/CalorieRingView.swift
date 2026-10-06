@@ -66,12 +66,12 @@ struct CalorieRingView: View {
                     .foregroundStyle(overGoal ? Color.ringOver : Color.textPrimary)
 
                 Text("of \(goal) cal")
-                    .font(.custom("Host Grotesk", size: 12))
+                    .font(.custom("Host Grotesk", size: 14))
                     .foregroundStyle(.secondary)
 
                 if overGoal {
                     Text("+\(consumed - goal) over")
-                        .font(.custom("Host Grotesk", size: 11))
+                        .font(.custom("Host Grotesk", size: 14))
                         .foregroundStyle(Color.ringOver)
                 }
             }

@@ -106,28 +106,24 @@ extension View {
     }
 }
 
-// MARK: - View Mode
-
-enum ViewMode: String, CaseIterable {
-    case daily = "Daily"
-    case plan = "Plan"
-}
-
 // MARK: - Content View
 
 struct ContentView: View {
     @Query(sort: \FoodEntry.date) private var allEntries: [FoodEntry]
     @Query(sort: \SavedFood.name) private var savedFoods: [SavedFood]
     @Query private var allSettings: [UserSettings]
-    @Query(sort: \WeightEntry.date) private var weightEntries: [WeightEntry]
     @Environment(\.modelContext) private var modelContext
     @State private var selectedDate = Date()
     @State private var showingGoalSheet = false
     @State private var showingAddSheet = false
     @State private var showingSpeechSheet = false
+    @State private var showingDatePicker = false
+    @State private var datePickerDrag: CGFloat = 0
+    /// Layout height of the drawer, including the status-bar fill. Starts large so the closed drawer is fully offscreen before the first measurement.
+    @State private var datePickerHeight: CGFloat = 1000
+    @State private var datePickerTopInset: CGFloat = 0
     @State private var entryToEdit: FoodEntry?
-    @State private var showMealView = false
-    @State private var viewMode: ViewMode = .daily
+    @State private var showsWeeklyChart = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
 
@@ -144,18 +140,6 @@ struct ContentView: View {
 
     private var dailyGoal: Int {
         allSettings.first?.dailyGoal ?? 1900
-    }
-
-    private var weeklyLossRate: Double {
-        allSettings.first?.weeklyLossRate ?? 1.0
-    }
-
-    private var currentWeight: Double {
-        allSettings.first?.currentWeight ?? 0
-    }
-
-    private var goalWeight: Double {
-        allSettings.first?.goalWeight ?? 0
     }
 
     private var todayEntries: [FoodEntry] {
@@ -224,20 +208,6 @@ struct ContentView: View {
         WidgetDataManager.update(consumed: todayTotal, goal: dailyGoal)
     }
 
-    // MARK: - View Mode Picker (wide layout only)
-
-    private var viewModePicker: some View {
-        Picker("View", selection: $viewMode.animation(.easeInOut(duration: 0.2))) {
-            ForEach(ViewMode.allCases, id: \.self) { mode in
-                Text(mode.rawValue).tag(mode)
-            }
-        }
-        .pickerStyle(.segmented)
-        .frame(maxWidth: 200)
-        .padding(4)
-        .glassInset(cornerRadius: 10)
-    }
-
     // MARK: - Compact Layout (iPhone)
 
     private var compactLayout: some View {
@@ -245,9 +215,26 @@ struct ContentView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     ZStack {
-                        Text(selectedDateLabel)
-                            .font(.hostGrotesk(18, weight: .semibold))
+                        Button {
+                            datePickerDrag = 0
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                                showingDatePicker.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(selectedDateLabel)
+                                    .font(.hostGrotesk(18, weight: .semibold))
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .rotationEffect(.degrees(showingDatePicker ? 180 : 0))
+                            }
                             .foregroundStyle(Color.textPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Choose date")
 
                         HStack {
                             Spacer()
@@ -263,32 +250,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 20)
 
-                    Group {
-                        switch viewMode {
-                        case .daily:
-                            oneDaySummary
-                        case .plan:
-                            PlanningGlanceView(
-                                days: last7Days,
-                                allEntries: allEntries,
-                                dailyGoal: dailyGoal,
-                                weeklyLossRate: weeklyLossRate,
-                                currentWeight: currentWeight,
-                                goalWeight: goalWeight,
-                                weightEntries: weightEntries
-                            )
-                            .padding(.horizontal)
-                        }
-                    }
-
-                    if viewMode == .plan {
-                        CalendarGridView(
-                            selectedDate: $selectedDate,
-                            allEntries: allEntries,
-                            dailyGoal: dailyGoal
-                        )
-                        .padding(.horizontal)
-                    }
+                    oneDaySummary
 
                     foodListSection
                         .padding(.horizontal)
@@ -300,6 +262,135 @@ struct ContentView: View {
 
             bottomTabBar
         }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { setDatePickerTopInset(geo.safeAreaInsets.top) }
+                    .onChange(of: geo.safeAreaInsets.top) { _, newValue in
+                        setDatePickerTopInset(newValue)
+                    }
+            }
+        }
+        .overlay {
+            GeometryReader { proxy in
+                let topInset = max(proxy.safeAreaInsets.top, datePickerTopInset)
+                ZStack(alignment: .top) {
+                    if showingDatePicker {
+                        Color.black.opacity(0.32)
+                            .contentShape(Rectangle())
+                            .onTapGesture { closeDatePicker() }
+                            .transition(.opacity)
+                    }
+
+                    datePickerDrawer(topInset: topInset)
+                        .geometryGroup()
+                        .offset(y: datePickerOffset)
+                        .zIndex(1)
+                        .accessibilityHidden(!showingDatePicker)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+                .clipped()
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(showingDatePicker)
+        }
+    }
+
+    /// Closed position sits above the screen by the drawer height plus the shadow, so nothing remains along the top edge.
+    private var datePickerOffset: CGFloat {
+        let hiddenBleed: CGFloat = 64
+        if showingDatePicker {
+            return min(datePickerDrag, 0)
+        }
+        return -(datePickerHeight + hiddenBleed)
+    }
+
+    private func datePickerDrawer(topInset: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            CalendarGridView(
+                selectedDate: $selectedDate,
+                allEntries: allEntries,
+                dailyGoal: dailyGoal,
+                onDaySelected: { closeDatePicker() }
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, topInset + 8)
+
+            Capsule()
+                .fill(Color.textPrimary.opacity(0.18))
+                .frame(width: 36, height: 5)
+                .padding(.top, 10)
+                .padding(.bottom, 14)
+        }
+        .frame(maxWidth: .infinity)
+        .background {
+            UnevenRoundedRectangle(
+                bottomLeadingRadius: 28,
+                bottomTrailingRadius: 28,
+                style: .continuous
+            )
+            .fill(Color(white: 0.97))
+            .shadow(color: .black.opacity(0.14), radius: 24, y: 10)
+        }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { setDatePickerHeight(geo.size.height) }
+                    .onChange(of: geo.size.height) { _, newHeight in
+                        setDatePickerHeight(newHeight)
+                    }
+            }
+        }
+        .simultaneousGesture(datePickerDismissGesture)
+    }
+
+    private func setDatePickerHeight(_ newHeight: CGFloat) {
+        guard newHeight > 1, abs(newHeight - datePickerHeight) > 0.5 else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            datePickerHeight = newHeight
+        }
+    }
+
+    private func setDatePickerTopInset(_ newValue: CGFloat) {
+        guard abs(newValue - datePickerTopInset) > 0.5 else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            datePickerTopInset = newValue
+        }
+    }
+
+    private var datePickerDismissGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                let vertical = value.translation.height
+                guard vertical < 0, abs(vertical) > abs(value.translation.width) else { return }
+                datePickerDrag = vertical
+            }
+            .onEnded { value in
+                let vertical = value.translation.height
+                let isUpward = abs(vertical) > abs(value.translation.width) && vertical < 0
+                if isUpward && (vertical < -70 || value.predictedEndTranslation.height < -140) {
+                    closeDatePicker()
+                } else if datePickerDrag != 0 {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        datePickerDrag = 0
+                    }
+                }
+            }
+    }
+
+    private func closeDatePicker() {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) {
+            showingDatePicker = false
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            if !showingDatePicker {
+                datePickerDrag = 0
+            }
+        }
     }
 
     private static let tabBarActionSize: CGFloat = 52
@@ -308,8 +399,6 @@ struct ContentView: View {
         HStack(spacing: 10) {
             Spacer(minLength: 0)
                 .allowsHitTesting(false)
-
-            tabBarNavPill
 
             Button {
                 showingSpeechSheet = true
@@ -351,91 +440,55 @@ struct ContentView: View {
         }
     }
 
-    private var tabBarNavPill: some View {
-        HStack(spacing: 0) {
-            tabBarItem(for: .plan)
-            tabBarItem(for: .daily)
-        }
-        .padding(4)
-        .frame(height: Self.tabBarActionSize)
-        .background {
-            Capsule(style: .continuous)
-                .fill(.regularMaterial)
-                .overlay {
-                    Capsule(style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.5), lineWidth: 0.5)
-                }
-                .shadow(color: .black.opacity(0.1), radius: 14, y: 6)
-        }
-    }
-
-    private func tabBarItem(for mode: ViewMode) -> some View {
-        let isSelected = viewMode == mode
-
-        return Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                viewMode = mode
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Group {
-                    if mode == .daily {
-                        MiniCalorieRing(
-                            consumed: todayTotal,
-                            goal: dailyGoal,
-                            size: 18,
-                            lineWidth: 2.5,
-                            dimmed: !isSelected
-                        )
-                    } else {
-                        Image(systemName: "chart.bar")
-                            .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? Color.scarlet : Color.textPrimary.opacity(0.42))
-                    }
-                }
-                .frame(width: 18, height: 18)
-
-                Text(mode.rawValue)
-                    .font(.hostGrotesk(13, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? Color.scarlet : Color.textPrimary.opacity(0.42))
-            }
-            .padding(.horizontal, 12)
-            .frame(maxHeight: .infinity)
-            .background {
-                if isSelected {
-                    Capsule(style: .continuous)
-                        .fill(Color.scarlet.opacity(0.10))
-                }
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
     // MARK: - One Day Summary
 
     private var oneDaySummary: some View {
-        Group {
-            if showMealView {
-                MealCubesView(entries: todayEntries, goal: dailyGoal)
-                    .padding(.horizontal, 20)
-                    .frame(maxWidth: .infinity)
-                    .transition(.opacity)
-            } else {
-                GeometryReader { geo in
-                    let size = min(geo.size.width * 0.65, geo.size.height, 300)
-                    CalorieRingView(consumed: todayTotal, goal: dailyGoal)
-                        .frame(width: size, height: size)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        dailySummary(ringWidthFactor: 0.65, maxRingSize: 300, aspectRatio: 1.15)
+    }
+
+    private func dailySummary(ringWidthFactor: CGFloat, maxRingSize: CGFloat, aspectRatio: CGFloat) -> some View {
+        GeometryReader { geo in
+            let size = min(geo.size.width * ringWidthFactor, geo.size.height, maxRingSize)
+            ZStack {
+                if showsWeeklyChart {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.28)) {
+                            showsWeeklyChart = false
+                        }
+                    } label: {
+                        WeeklyBarChartView(
+                            days: last7Days,
+                            allEntries: allEntries,
+                            dailyGoal: dailyGoal,
+                            textSize: 14
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .accessibilityLabel("Weekly chart")
+                    .accessibilityHint("Shows the daily ring")
+                } else {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.28)) {
+                            showsWeeklyChart = true
+                        }
+                    } label: {
+                        CalorieRingView(consumed: todayTotal, goal: dailyGoal)
+                            .frame(width: size, height: size)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .accessibilityLabel("Daily ring")
+                    .accessibilityHint("Shows the weekly chart")
                 }
-                .transition(.opacity)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .aspectRatio(1.15, contentMode: .fit)
-        .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.25)) {
-                showMealView.toggle()
-            }
-        }
+        .aspectRatio(aspectRatio, contentMode: .fit)
+        .animation(.easeInOut(duration: 0.28), value: showsWeeklyChart)
     }
 
     // MARK: - Wide Layout (macOS / iPad)
@@ -477,8 +530,6 @@ struct ContentView: View {
 
                                 Spacer()
 
-                                viewModePicker
-
                                 Button {
                                     showingGoalSheet = true
                                 } label: {
@@ -493,42 +544,7 @@ struct ContentView: View {
                             .padding(.top, 14)
                             .padding(.bottom, 10)
 
-                            if viewMode == .daily {
-                                Group {
-                                    if showMealView {
-                                        MealCubesView(entries: todayEntries, goal: dailyGoal)
-                                            .padding(.horizontal, 20)
-                                            .frame(maxWidth: .infinity)
-                                            .transition(.opacity)
-                                    } else {
-                                        GeometryReader { geo in
-                                            let size = min(geo.size.width * 0.55, geo.size.height, 260)
-                                            CalorieRingView(consumed: todayTotal, goal: dailyGoal)
-                                                .frame(width: size, height: size)
-                                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        }
-                                        .transition(.opacity)
-                                    }
-                                }
-                                .aspectRatio(1.0, contentMode: .fit)
-                                .onTapGesture {
-                                    withAnimation(.easeInOut(duration: 0.25)) {
-                                        showMealView.toggle()
-                                    }
-                                }
-                            } else {
-                                PlanningGlanceView(
-                                    days: last7Days,
-                                    allEntries: allEntries,
-                                    dailyGoal: dailyGoal,
-                                    weeklyLossRate: weeklyLossRate,
-                                    currentWeight: currentWeight,
-                                    goalWeight: goalWeight,
-                                    weightEntries: weightEntries
-                                )
-                                .padding(.horizontal, 12)
-                                .padding(.bottom, 8)
-                            }
+                            dailySummary(ringWidthFactor: 0.55, maxRingSize: 260, aspectRatio: 1.0)
 
                             foodListSection
                                 .padding(.horizontal, 12)
@@ -563,16 +579,14 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 32)
-            .glassCard(cornerRadius: 16, shadow: false)
         } else {
-            let rowHeight: CGFloat = 68
+            let rowHeight: CGFloat = 48
             List {
                 ForEach(todayEntries) { entry in
                     FoodRowView(entry: entry)
                         .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                         .listRowBackground(Color.clear)
-                        .listRowSeparator(.visible, edges: .bottom)
-                        .listRowSeparatorTint(Color.primary.opacity(0.08))
+                        .listRowSeparator(.hidden)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button {
                                 entryToEdit = entry
@@ -608,7 +622,6 @@ struct ContentView: View {
             .environment(\.defaultMinListRowHeight, rowHeight)
             .padding(.vertical, 6)
             .frame(height: CGFloat(todayEntries.count) * rowHeight + 12)
-            .glassCard(cornerRadius: 16, shadow: false)
         }
     }
 
@@ -645,22 +658,17 @@ struct FoodRowView: View {
     let entry: FoodEntry
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name)
-                    .font(.hostGrotesk(17))
-                Text(entry.date, format: .dateTime.hour().minute())
-                    .font(.hostGrotesk(12))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
+        HStack(spacing: 8) {
+            Text(entry.name)
+                .font(.hostGrotesk(17))
+                .lineLimit(1)
+            Spacer(minLength: 8)
             Text("\(entry.calories) cal")
                 .font(.hostGrotesk(17))
                 .foregroundStyle(.secondary)
+                .layoutPriority(1)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
     }
 }
 
@@ -670,6 +678,7 @@ struct CalendarGridView: View {
     @Binding var selectedDate: Date
     let allEntries: [FoodEntry]
     let dailyGoal: Int
+    var onDaySelected: (() -> Void)? = nil
     @State private var displayedMonth = Date()
     @State private var dragOffset: CGFloat = 0
     @State private var calendarWidth: CGFloat = 0
@@ -746,6 +755,7 @@ struct CalendarGridView: View {
                     .onTapGesture {
                         if !isDragging {
                             selectedDate = date
+                            onDaySelected?()
                         }
                     }
                 } else {
@@ -754,6 +764,7 @@ struct CalendarGridView: View {
                 }
             }
         }
+        .transaction { $0.animation = nil }
     }
 
     var body: some View {
@@ -776,6 +787,7 @@ struct CalendarGridView: View {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         displayedMonth = today
                     }
+                    onDaySelected?()
                 }
 
                 Spacer()
@@ -790,15 +802,16 @@ struct CalendarGridView: View {
                 .buttonStyle(CalendarNavButtonStyle())
             }
 
-            LazyVGrid(columns: columns, spacing: 2) {
+            HStack(spacing: 2) {
                 ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
-                        .font(.hostGrotesk(11, weight: .medium))
+                        .font(.hostGrotesk(14, weight: .medium))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 20)
+                        .frame(height: 22)
                 }
             }
+            .transaction { $0.animation = nil }
 
             GeometryReader { geo in
                 let width = geo.size.width
@@ -843,6 +856,7 @@ struct CalendarGridView: View {
             .frame(height: 204)
             .clipped()
         }
+        .geometryGroup()
         .padding(12)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -929,7 +943,7 @@ private struct CalendarDayCellContent: View {
                 }
             } else {
                 Text("\(dayNumber)")
-                    .font(.hostGrotesk(12, weight: isSelected ? .semibold : isToday ? .medium : .regular))
+                    .font(.hostGrotesk(14, weight: isSelected ? .semibold : isToday ? .medium : .regular))
                     .foregroundStyle(isSelected ? Color.white : isFuture ? Color.textPrimary.opacity(0.25) : Color.textPrimary)
             }
 
@@ -1077,57 +1091,6 @@ struct AddFoodSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    // Custom section (top)
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Custom")
-                                .font(.hostGrotesk(15, weight: .medium))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            DatePicker("", selection: $entryDate, displayedComponents: .date)
-                                .datePickerStyle(.compact)
-                                .labelsHidden()
-                        }
-                        .padding(.horizontal, 4)
-
-                        VStack(spacing: 0) {
-                            HStack(spacing: 0) {
-                                TextField("Food name", text: $foodName)
-                                    .focused($focusedField, equals: .name)
-                                    .textFieldStyle(.plain)
-                                    .submitLabel(.next)
-                                    .onSubmit { focusedField = .calories }
-
-                                Divider().frame(height: 20)
-                                    .padding(.horizontal, 10)
-
-                                TextField("Cal", text: $calorieText)
-                                    .focused($focusedField, equals: .calories)
-                                    .textFieldStyle(.plain)
-                                    .frame(width: 60)
-                                    #if os(iOS)
-                                    .keyboardType(.numberPad)
-                                    #endif
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 12)
-
-                            Divider().padding(.leading, 12)
-
-                            HStack {
-                                Text("Save to My Foods")
-                                    .foregroundStyle(isAlreadySaved ? Color.textPrimary.opacity(0.3) : Color.textPrimary)
-                                Spacer()
-                                Toggle("", isOn: $saveToMyFoods)
-                                    .labelsHidden()
-                                    .disabled(isAlreadySaved)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                        }
-                        .glassInset(cornerRadius: 14)
-                    }
-
                     // Quick Add section
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Quick Add")
@@ -1189,6 +1152,56 @@ struct AddFoodSheet: View {
                             .glassInset(cornerRadius: 14)
                         }
                     }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Custom")
+                                .font(.hostGrotesk(15, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            DatePicker("", selection: $entryDate, displayedComponents: .date)
+                                .datePickerStyle(.compact)
+                                .labelsHidden()
+                        }
+                        .padding(.horizontal, 4)
+
+                        VStack(spacing: 0) {
+                            HStack(spacing: 0) {
+                                TextField("Food name", text: $foodName)
+                                    .focused($focusedField, equals: .name)
+                                    .textFieldStyle(.plain)
+                                    .submitLabel(.next)
+                                    .onSubmit { focusedField = .calories }
+
+                                Divider().frame(height: 20)
+                                    .padding(.horizontal, 10)
+
+                                TextField("Cal", text: $calorieText)
+                                    .focused($focusedField, equals: .calories)
+                                    .textFieldStyle(.plain)
+                                    .frame(width: 60)
+                                    #if os(iOS)
+                                    .keyboardType(.numberPad)
+                                    #endif
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 12)
+
+                            Divider().padding(.leading, 12)
+
+                            HStack {
+                                Text("Save to My Foods")
+                                    .foregroundStyle(isAlreadySaved ? Color.textPrimary.opacity(0.3) : Color.textPrimary)
+                                Spacer()
+                                Toggle("", isOn: $saveToMyFoods)
+                                    .labelsHidden()
+                                    .disabled(isAlreadySaved)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                        }
+                        .glassInset(cornerRadius: 14)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -1223,9 +1236,6 @@ struct AddFoodSheet: View {
         }
         .glassBackground()
         .presentationDetents([.large])
-        .onAppear {
-            focusedField = .name
-        }
     }
 }
 
@@ -1421,6 +1431,7 @@ struct EditFoodSheet: View {
 // MARK: - Goal Sheet
 
 struct GoalSheet: View {
+    @Query(sort: \FoodEntry.date) private var allEntries: [FoodEntry]
     @Query private var settings: [UserSettings]
     @Query(sort: \WeightEntry.date) private var weightEntries: [WeightEntry]
     @Environment(\.modelContext) private var modelContext
@@ -1431,10 +1442,10 @@ struct GoalSheet: View {
     @State private var selectedLossRate: Double = 1.0
 
     private static let lossRates: [(label: String, value: Double)] = [
-        ("0.5 lb", 0.5),
-        ("1 lb", 1.0),
-        ("1.5 lb", 1.5),
-        ("2 lb", 2.0)
+        ("−0.5", 0.5),
+        ("−1 lb", 1.0),
+        ("−1.5", 1.5),
+        ("−2 lb", 2.0)
     ]
 
     private var currentSettings: UserSettings? { settings.first }
@@ -1447,111 +1458,139 @@ struct GoalSheet: View {
         max(maintenanceCals - Int(selectedLossRate * 500), 1000)
     }
 
+    private var dailyGoal: Int {
+        currentSettings?.dailyGoal ?? 1900
+    }
+
+    private var weeklyLossRate: Double {
+        currentSettings?.weeklyLossRate ?? 1.0
+    }
+
+    private var currentWeight: Double {
+        currentSettings?.currentWeight ?? 0
+    }
+
+    private var goalWeight: Double {
+        currentSettings?.goalWeight ?? 0
+    }
+
+    private var last7Days: [Date] {
+        (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: -$0, to: Date()) }.reversed()
+    }
+
+    private func totalCalories(for date: Date) -> Int {
+        allEntries.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }.reduce(0) { $0 + $1.calories }
+    }
+
+    private var weeklyAverage: Int {
+        let total = last7Days.reduce(0) { $0 + totalCalories(for: $1) }
+        return total / max(last7Days.count, 1)
+    }
+
+    private var daysOnTrack: Int {
+        last7Days.filter {
+            let cals = totalCalories(for: $0)
+            return cals > 0 && cals <= dailyGoal
+        }.count
+    }
+
+    private var dailyDeficit: Int {
+        Int(weeklyLossRate * 500)
+    }
+
+    private var projectedWeeklyLoss: Double {
+        let tdee = dailyGoal + dailyDeficit
+        let balance = last7Days.reduce(0) { total, day in
+            let cals = totalCalories(for: day)
+            guard cals > 0 else { return total }
+            return total + (cals - tdee)
+        }
+        return Double(balance) / 3500.0
+    }
+
+    private var hasWeightData: Bool {
+        currentWeight > 0
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Maintenance")
-                            .font(.hostGrotesk(15, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
+                    goalSummary
 
-                        HStack {
-                            Text("Daily calories")
-                            Spacer()
-                            TextField("cal", text: $maintenanceText)
-                                .multilineTextAlignment(.trailing)
-                                .frame(width: 80)
-                                #if os(iOS)
-                                .keyboardType(.numberPad)
-                                #endif
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 12)
-                        .glassInset(cornerRadius: 14)
-
-                        Text("Your total daily energy expenditure (TDEE)")
-                            .font(.hostGrotesk(12))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
+                    HStack {
+                        Text("Daily calories (TDEE)")
+                        Spacer()
+                        TextField("cal", text: $maintenanceText)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 80)
+                            #if os(iOS)
+                            .keyboardType(.numberPad)
+                            #endif
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                    .glassInset(cornerRadius: 14)
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Weekly Loss Goal")
-                            .font(.hostGrotesk(15, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
-
-                        VStack(spacing: 0) {
-                            Picker("Lose per week", selection: $selectedLossRate) {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        HStack(spacing: 10) {
+                            Text("Weekly goal")
+                                .layoutPriority(1)
+                            Picker("Weekly goal", selection: $selectedLossRate) {
                                 ForEach(Self.lossRates, id: \.value) { rate in
                                     Text(rate.label).tag(rate.value)
                                 }
                             }
                             .pickerStyle(.segmented)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 12)
-
-                            Divider().padding(.leading, 12)
-
-                            HStack {
-                                Text("Daily goal")
-                                Spacer()
-                                Text("\(computedGoal) cal")
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(Color.scarlet)
-                                    .contentTransition(.numericText())
-                                    .animation(.easeInOut(duration: 0.15), value: computedGoal)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 12)
+                            .labelsHidden()
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
                         .glassInset(cornerRadius: 14)
 
-                        Text("\(maintenanceCals) − \(Int(selectedLossRate * 500)) deficit = \(computedGoal) cal/day")
-                            .font(.hostGrotesk(12))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Weight")
-                            .font(.hostGrotesk(15, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
-
-                        VStack(spacing: 0) {
-                            HStack {
-                                Text("Current")
-                                Spacer()
-                                TextField("lbs", text: $weightText)
-                                    .multilineTextAlignment(.trailing)
-                                    .frame(width: 80)
-                                    #if os(iOS)
-                                    .keyboardType(.decimalPad)
-                                    #endif
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 12)
-
-                            Divider().padding(.leading, 12)
-
-                            HStack {
-                                Text("Goal")
-                                Spacer()
-                                TextField("lbs", text: $goalWeightText)
-                                    .multilineTextAlignment(.trailing)
-                                    .frame(width: 80)
-                                    #if os(iOS)
-                                    .keyboardType(.decimalPad)
-                                    #endif
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 12)
+                        HStack(spacing: 4) {
+                            Text("Daily goal")
+                                .foregroundStyle(.secondary)
+                            Text("\(computedGoal)")
+                                .foregroundStyle(Color.textPrimary)
+                                .contentTransition(.numericText())
+                            Text("cal")
+                                .foregroundStyle(.secondary)
                         }
-                        .glassInset(cornerRadius: 14)
+                        .font(.hostGrotesk(12))
+                        .monospacedDigit()
+                        .animation(.easeInOut(duration: 0.15), value: computedGoal)
+                        .padding(.trailing, 4)
                     }
+
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text("Current weight")
+                            Spacer()
+                            TextField("lbs", text: $weightText)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 80)
+                                #if os(iOS)
+                                .keyboardType(.decimalPad)
+                                #endif
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 12)
+
+                        HStack {
+                            Text("Goal weight")
+                            Spacer()
+                            TextField("lbs", text: $goalWeightText)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 80)
+                                #if os(iOS)
+                                .keyboardType(.decimalPad)
+                                #endif
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 12)
+                    }
+                    .glassInset(cornerRadius: 14)
 
                     if let latest = weightEntries.last {
                         VStack(alignment: .leading, spacing: 4) {
@@ -1603,6 +1642,69 @@ struct GoalSheet: View {
         .presentationDetents([.large])
     }
 
+    private var goalSummary: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                StatCard(value: "\(weeklyAverage)", label: "avg/day")
+                StatCard(value: "\(daysOnTrack)/7", label: "on track")
+                if hasWeightData {
+                    StatCard(
+                        value: String(format: "%.1f", currentWeight),
+                        label: "lbs"
+                    )
+                } else {
+                    StatCard(value: "\(dailyDeficit)", label: "deficit")
+                }
+            }
+
+            if hasWeightData {
+                weightProgressCard
+            }
+        }
+    }
+
+    private var weightProgressCard: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Weekly Progress")
+                    .font(.hostGrotesk(13, weight: .semibold))
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    let projectedSign = projectedWeeklyLoss >= 0 ? "+" : ""
+                    Text("\(projectedSign)\(String(format: "%.1f", projectedWeeklyLoss)) lb")
+                        .font(.hostGrotesk(15, weight: .bold))
+                        .foregroundStyle(Color.textPrimary)
+                    Text("projected")
+                        .font(.hostGrotesk(10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if goalWeight > 0 {
+                let toGoal = currentWeight - goalWeight
+                GeometryReader { geo in
+                    let totalRange = max(toGoal, 1.0)
+                    let lost: Double = {
+                        guard let first = weightEntries.first, let last = weightEntries.last else { return 0 }
+                        return max(first.weight - last.weight, 0)
+                    }()
+                    let progressRatio = min(lost / totalRange, 1.0)
+
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(.regularMaterial)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.ringGood)
+                            .frame(width: max(0, geo.size.width * progressRatio))
+                    }
+                }
+                .frame(height: 8)
+            }
+        }
+        .padding(12)
+        .glassCard(cornerRadius: 16, shadow: false)
+    }
+
     private func saveSettings() {
         let maintenance = Int(maintenanceText) ?? 2400
         let weight = Double(weightText) ?? 0
@@ -1637,184 +1739,71 @@ struct GoalSheet: View {
     }
 }
 
-// MARK: - Planning Glance View
+// MARK: - Weekly Bar Chart
 
-struct PlanningGlanceView: View {
+struct WeeklyBarChartView: View {
     let days: [Date]
     let allEntries: [FoodEntry]
     let dailyGoal: Int
-    let weeklyLossRate: Double
-    let currentWeight: Double
-    let goalWeight: Double
-    let weightEntries: [WeightEntry]
+    var textSize: CGFloat? = nil
+
+    private var weekdaySize: CGFloat { textSize ?? 11 }
+    private var valueSize: CGFloat { textSize ?? 10 }
+    private var emptySize: CGFloat { textSize ?? 11 }
+    private var labelWidth: CGFloat { textSize == nil ? 14 : 16 }
+    private var valueWidth: CGFloat { textSize == nil ? 40 : 56 }
 
     private func totalCalories(for date: Date) -> Int {
         allEntries.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }.reduce(0) { $0 + $1.calories }
     }
 
-    private var weeklyAverage: Int {
-        let total = days.reduce(0) { $0 + totalCalories(for: $1) }
-        return total / max(days.count, 1)
-    }
-
-    private var daysOnTrack: Int {
-        days.filter {
-            let cals = totalCalories(for: $0)
-            return cals > 0 && cals <= dailyGoal
-        }.count
-    }
-
-    private var dailyDeficit: Int {
-        Int(weeklyLossRate * 500)
-    }
-
-    private var weeklyCalorieBalance: Int {
-        let tdee = dailyGoal + dailyDeficit
-        return days.reduce(0) { total, day in
-            let cals = totalCalories(for: day)
-            guard cals > 0 else { return total }
-            return total + (cals - tdee)
-        }
-    }
-
-    private var projectedWeeklyLoss: Double {
-        Double(weeklyCalorieBalance) / 3500.0
-    }
-
-    private var hasWeightData: Bool {
-        currentWeight > 0
-    }
-
     var body: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                StatCard(value: "\(weeklyAverage)", label: "avg/day")
-                StatCard(value: "\(daysOnTrack)/7", label: "on track")
-                if hasWeightData {
-                    StatCard(
-                        value: String(format: "%.1f", currentWeight),
-                        label: "lbs"
-                    )
-                } else {
-                    StatCard(value: "\(Int(weeklyLossRate * 500))", label: "deficit")
-                }
-            }
+            ForEach(days, id: \.timeIntervalSince1970) { day in
+                let cals = totalCalories(for: day)
+                let progress = dailyGoal > 0 ? min(Double(cals) / Double(dailyGoal), 1.2) : 0
+                let surplus = cals - dailyGoal
+                let barColor: Color = {
+                    if cals > dailyGoal { return .ringOver }
+                    if cals == 0 { return .primary.opacity(0.08) }
+                    if Double(cals) / Double(max(dailyGoal, 1)) > 0.85 { return .ringWarning }
+                    return .ringGood
+                }()
+                let isToday = Calendar.current.isDateInToday(day)
 
-            if hasWeightData {
-                weightProgressCard
-            }
+                HStack(spacing: 8) {
+                    Text(day, format: .dateTime.weekday(.narrow))
+                        .font(.hostGrotesk(weekdaySize, weight: isToday ? .bold : .medium))
+                        .foregroundStyle(isToday ? Color.textPrimary : .secondary)
+                        .frame(width: labelWidth, alignment: .center)
 
-            VStack(spacing: 0) {
-                ForEach(Array(days.enumerated()), id: \.element.timeIntervalSince1970) { index, day in
-                    let cals = totalCalories(for: day)
-                    let progress = dailyGoal > 0 ? min(Double(cals) / Double(dailyGoal), 1.2) : 0
-                    let surplus = cals - dailyGoal
-                    let barColor: Color = {
-                        if cals > dailyGoal { return .ringOver }
-                        if cals == 0 { return .primary.opacity(0.08) }
-                        if Double(cals) / Double(max(dailyGoal, 1)) > 0.85 { return .ringWarning }
-                        return .ringGood
-                    }()
-                    let isToday = Calendar.current.isDateInToday(day)
-
-                    HStack(spacing: 8) {
-                        Text(day, format: .dateTime.weekday(.narrow))
-                            .font(.hostGrotesk(11, weight: isToday ? .bold : .medium))
-                            .foregroundStyle(isToday ? Color.textPrimary : .secondary)
-                            .frame(width: 14, alignment: .center)
-
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(.regularMaterial)
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(barColor)
-                                    .frame(width: max(0, geo.size.width * min(progress, 1.0)))
-                            }
-                        }
-                        .frame(height: 18)
-
-                        if cals > 0 {
-                            Text(surplus >= 0 ? "+\(surplus)" : "\(surplus)")
-                                .font(.hostGrotesk(10))
-                                .foregroundStyle(surplus > 0 ? Color.ringOver : Color.ringGood)
-                                .monospacedDigit()
-                                .frame(width: 40, alignment: .trailing)
-                        } else {
-                            Text("–")
-                                .font(.hostGrotesk(11))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 40, alignment: .trailing)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Color.primary.opacity(0.10))
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(barColor)
+                                .frame(width: max(0, geo.size.width * min(progress, 1.0)))
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .frame(height: 18)
 
-                    if index < days.count - 1 {
-                        Divider().padding(.leading, 34)
+                    if cals > 0 {
+                        Text(surplus >= 0 ? "+\(surplus)" : "\(surplus)")
+                            .font(.hostGrotesk(valueSize))
+                            .foregroundStyle(surplus > 0 ? Color.ringOver : Color.ringGood)
+                            .monospacedDigit()
+                            .frame(width: valueWidth, alignment: .trailing)
+                    } else {
+                        Text("–")
+                            .font(.hostGrotesk(emptySize))
+                            .foregroundStyle(.secondary)
+                            .frame(width: valueWidth, alignment: .trailing)
                     }
-                }
-            }
-            .padding(.vertical, 4)
-            .glassCard(cornerRadius: 16, shadow: false)
-        }
-    }
-
-    private var weightProgressCard: some View {
-        VStack(spacing: 8) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Weekly Progress")
-                        .font(.hostGrotesk(13, weight: .semibold))
-                    Text("Goal: \(String(format: "%.1f", weeklyLossRate)) lb/week")
-                        .font(.hostGrotesk(11))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    let projectedSign = projectedWeeklyLoss >= 0 ? "+" : ""
-                    Text("\(projectedSign)\(String(format: "%.1f", projectedWeeklyLoss)) lb")
-                        .font(.hostGrotesk(15, weight: .bold))
-                        .foregroundStyle(projectedWeeklyLoss > 0 ? Color.ringOver : Color.ringGood)
-                    Text("projected")
-                        .font(.hostGrotesk(10))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if goalWeight > 0 {
-                let toGoal = currentWeight - goalWeight
-                GeometryReader { geo in
-                    let totalRange = max(toGoal, 1.0)
-                    let lost: Double = {
-                        guard let first = weightEntries.first, let last = weightEntries.last else { return 0 }
-                        return max(first.weight - last.weight, 0)
-                    }()
-                    let progressRatio = min(lost / totalRange, 1.0)
-
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(.regularMaterial)
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.ringGood)
-                            .frame(width: max(0, geo.size.width * progressRatio))
-                    }
-                }
-                .frame(height: 8)
-
-                HStack {
-                    Text("\(String(format: "%.1f", currentWeight)) lbs")
-                        .font(.hostGrotesk(10))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(String(format: "%.1f", goalWeight)) lbs")
-                        .font(.hostGrotesk(10))
-                        .foregroundStyle(.secondary)
                 }
             }
         }
-        .padding(12)
-        .glassCard(cornerRadius: 16, shadow: false)
+        .padding(.horizontal, 20)
     }
 }
 
@@ -1939,75 +1928,6 @@ private struct WeekDayButton: View {
         .buttonStyle(.plain)
         .onHover { hovering in
             isHovered = hovering
-        }
-    }
-}
-
-// MARK: - Meal Cubes View
-
-struct MealCubesView: View {
-    let entries: [FoodEntry]
-    let goal: Int
-
-    private var totalCal: Int { entries.reduce(0) { $0 + $1.calories } }
-    private var dailyProgress: Double {
-        guard goal > 0 else { return 0 }
-        return Double(totalCal) / Double(goal)
-    }
-
-    private func cubeFill(start: Double, size: Double) -> Double {
-        let end = start + size
-        guard dailyProgress > start else { return 0 }
-        if dailyProgress >= end { return 1.0 }
-        return (dailyProgress - start) / size
-    }
-
-    private func cubeColor(start: Double, size: Double) -> Color {
-        let fill = cubeFill(start: start, size: size)
-        guard fill > 0 else { return .clear }
-        if fill >= 1.0 && dailyProgress > start + size { return .ringOver }
-        if fill > 0.75 { return .ringWarning }
-        return .ringGood
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            let available = (geo.size.height - 30) * 0.7
-            HStack(alignment: .bottom, spacing: 16) {
-                mealCube(icon: .cup, start: 0, size: 0.25, maxH: available * 0.5)
-                mealCube(icon: .shoppingBag, start: 0.25, size: 0.35, maxH: available * 0.72)
-                mealCube(icon: .utensils, start: 0.60, size: 0.40, maxH: available)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .padding(.top, 24)
-            .padding(.bottom, 16)
-        }
-    }
-
-    @ViewBuilder
-    private func mealCube(icon: LucideIconType, start: Double, size: Double, maxH: CGFloat) -> some View {
-        let fill = cubeFill(start: start, size: size)
-        let color = cubeColor(start: start, size: size)
-
-        VStack(spacing: 6) {
-            ZStack(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(.regularMaterial)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
-                    }
-
-                if fill > 0 {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(color)
-                        .frame(height: maxH * fill)
-                        .animation(.easeInOut(duration: 0.4), value: fill)
-                }
-            }
-            .frame(height: maxH)
-
-            LucideIcon(type: icon, size: 15, color: .secondary)
         }
     }
 }

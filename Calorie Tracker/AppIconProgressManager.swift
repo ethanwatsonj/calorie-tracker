@@ -35,24 +35,37 @@ enum AppIconProgressManager {
     }
 
     #if os(iOS) || os(visionOS)
+    private static var requestedIconName: String?
+
     private static func setIOSIcon(named iconName: String) {
         let app = UIApplication.shared
         guard app.supportsAlternateIcons else { return }
-        guard app.alternateIconName != iconName else { return }
+        guard app.alternateIconName != iconName, requestedIconName != iconName else { return }
+        requestedIconName = iconName
 
-        // Silent path avoids the system “icon changed” alert on every log.
-        // Falls back to the public API if the private selector isn’t available.
+        // Public setAlternateIconName shows “You have changed the icon…”.
+        // The Launch Services silent setter updates the icon without that alert.
+        if setIconSilently(iconName) { return }
+
         let selector = NSSelectorFromString("_setAlternateIconName:completionHandler:")
-        if app.responds(to: selector),
-           let imp = app.method(for: selector) {
-            typealias Setter = @convention(c) (
-                AnyObject, Selector, NSString?, @escaping (NSError?) -> Void
-            ) -> Void
-            let setIcon = unsafeBitCast(imp, to: Setter.self)
-            setIcon(app, selector, iconName as NSString) { _ in }
-        } else {
-            app.setAlternateIconName(iconName) { _ in }
+        guard app.responds(to: selector) else { return }
+        _ = app.perform(selector, with: iconName as NSString, with: nil)
+    }
+
+    private static func setIconSilently(_ iconName: String) -> Bool {
+        let silent = NSSelectorFromString("setAlternateIconNameSilently:completionHandler:")
+        let currentProcess = NSSelectorFromString("bundleRecordForCurrentProcess")
+
+        for className in ["LSApplicationRecord", "LSBundleRecord"] {
+            guard let recordClass = NSClassFromString(className) as? NSObject.Type else { continue }
+            guard recordClass.responds(to: currentProcess),
+                  let unmanaged = recordClass.perform(currentProcess) else { continue }
+            let record = unmanaged.takeUnretainedValue()
+            guard record.responds(to: silent) else { continue }
+            _ = record.perform(silent, with: iconName as NSString, with: nil)
+            return true
         }
+        return false
     }
     #endif
 

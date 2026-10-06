@@ -1,6 +1,12 @@
 import WidgetKit
 import SwiftUI
 
+extension Font {
+    static func hostGrotesk(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom("Host Grotesk", size: size).weight(weight)
+    }
+}
+
 struct CalorieEntry: TimelineEntry {
     let date: Date
     let consumed: Int
@@ -79,9 +85,9 @@ struct CalorieWidgetEntryView: View {
 
                 VStack(spacing: 2) {
                     Text("\(entry.consumed)")
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.hostGrotesk(22, weight: .bold))
                     Text("cal")
-                        .font(.system(size: 11))
+                        .font(.hostGrotesk(11))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -92,7 +98,7 @@ struct CalorieWidgetEntryView: View {
                 Spacer()
                 Image(systemName: "mic.fill")
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.hostGrotesk(12, weight: .medium))
             .foregroundStyle(.secondary)
         }
         .widgetURL(voiceURL)
@@ -111,9 +117,9 @@ struct CalorieWidgetEntryView: View {
 
                 VStack(spacing: 2) {
                     Text("\(entry.consumed)")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.hostGrotesk(28, weight: .bold))
                     Text("cal")
-                        .font(.system(size: 13))
+                        .font(.hostGrotesk(13))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -121,18 +127,18 @@ struct CalorieWidgetEntryView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Today")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.hostGrotesk(15, weight: .semibold))
 
                 HStack(spacing: 4) {
                     Text("\(remaining)")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .font(.hostGrotesk(24, weight: .bold))
                     Text("cal left")
-                        .font(.system(size: 14))
+                        .font(.hostGrotesk(14))
                         .foregroundStyle(.secondary)
                 }
 
                 Text("Goal: \(entry.goal) cal")
-                    .font(.system(size: 12))
+                    .font(.hostGrotesk(12))
                     .foregroundStyle(.tertiary)
 
                 Spacer()
@@ -142,7 +148,7 @@ struct CalorieWidgetEntryView: View {
                         Image(systemName: "mic.fill")
                         Text("Voice Log")
                     }
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.hostGrotesk(12, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
