@@ -72,6 +72,42 @@ enum WidgetDataManager {
     }
 }
 
+// MARK: - Settings Deduplication (CloudKit)
+
+enum SettingsDeduplicator {
+    /// Merges duplicate `UserSettings` rows that can appear when two devices
+    /// each create settings before the first CloudKit sync completes.
+    static func deduplicateIfNeeded(in context: ModelContext) {
+        let descriptor = FetchDescriptor<UserSettings>()
+        guard var all = try? context.fetch(descriptor), all.count > 1 else { return }
+
+        all.sort { richness(of: $0) > richness(of: $1) }
+        let keeper = all[0]
+
+        for duplicate in all.dropFirst() {
+            if keeper.currentWeight == 0, duplicate.currentWeight > 0 {
+                keeper.currentWeight = duplicate.currentWeight
+            }
+            if keeper.goalWeight == 0, duplicate.goalWeight > 0 {
+                keeper.goalWeight = duplicate.goalWeight
+            }
+            context.delete(duplicate)
+        }
+
+        try? context.save()
+    }
+
+    private static func richness(of settings: UserSettings) -> Int {
+        var score = 0
+        if settings.currentWeight > 0 { score += 2 }
+        if settings.goalWeight > 0 { score += 2 }
+        if settings.maintenanceCalories != 2400 { score += 1 }
+        if settings.dailyGoal != 1900 { score += 1 }
+        if settings.weeklyLossRate != 1.0 { score += 1 }
+        return score
+    }
+}
+
 // MARK: - Data Migration from UserDefaults
 
 enum DataMigration {

@@ -3,6 +3,11 @@ import SwiftData
 import WidgetKit
 import Speech
 import AVFoundation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 // MARK: - Host Grotesk Font Helpers
 
@@ -19,7 +24,46 @@ extension Color {
     static let ringGood = Color(red: 0.318, green: 0.804, blue: 0.333)
     static let ringWarning = Color(red: 1.0, green: 0.471, blue: 0.259)
     static let ringOver = Color(red: 1.0, green: 0.259, blue: 0.259)
-    static let textPrimary = Color(hue: 0, saturation: 0, brightness: 0.15)
+
+    /// Soft charcoal in light mode, soft white in dark mode.
+    static let textPrimary = Color(lightWhite: 0.15, darkWhite: 0.93)
+    /// Page fill. Light mode stays the previous off-white.
+    static let appBackground = Color(lightWhite: 0.97, darkWhite: 0.11)
+    /// Opaque cards, such as the calendar, that sit above the page.
+    static let elevatedSurface = Color(lightWhite: 1, darkWhite: 0.17)
+
+    /// Frosted-control hairline. Light mode keeps the white highlight; dark mode uses a quieter edge.
+    static func glassStroke(opacity: Double) -> Color {
+        Color(
+            lightWhite: 1,
+            lightAlpha: opacity,
+            darkWhite: 1,
+            darkAlpha: min(opacity * 0.45, 0.2)
+        )
+    }
+
+    init(lightWhite: CGFloat, darkWhite: CGFloat) {
+        self.init(lightWhite: lightWhite, lightAlpha: 1, darkWhite: darkWhite, darkAlpha: 1)
+    }
+
+    init(lightWhite: CGFloat, lightAlpha: CGFloat, darkWhite: CGFloat, darkAlpha: CGFloat) {
+        #if os(macOS)
+        let dynamic = NSColor(name: nil, dynamicProvider: { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let white = isDark ? darkWhite : lightWhite
+            let alpha = isDark ? darkAlpha : lightAlpha
+            return NSColor(srgbRed: white, green: white, blue: white, alpha: alpha)
+        }) ?? NSColor(srgbRed: lightWhite, green: lightWhite, blue: lightWhite, alpha: lightAlpha)
+        self.init(nsColor: dynamic)
+        #else
+        self.init(uiColor: UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            let white = isDark ? darkWhite : lightWhite
+            let alpha = isDark ? darkAlpha : lightAlpha
+            return UIColor(red: white, green: white, blue: white, alpha: alpha)
+        })
+        #endif
+    }
 }
 
 // MARK: - Frosted Glass Styling
@@ -48,7 +92,7 @@ private enum GlassStyle {
 
 struct GlassBackgroundView: View {
     var body: some View {
-        Color(white: 0.97)
+        Color.appBackground
             .ignoresSafeArea()
     }
 }
@@ -63,7 +107,7 @@ struct GlassCardBackground: View {
             .fill(material)
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.3), lineWidth: 0.5)
+                    .strokeBorder(Color.glassStroke(opacity: 0.3), lineWidth: 0.5)
             }
             .shadow(color: shadow ? .black.opacity(0.08) : .clear, radius: 16, y: 8)
     }
@@ -77,7 +121,7 @@ struct GlassInsetBackground: View {
             .fill(.regularMaterial)
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                    .strokeBorder(Color.glassStroke(opacity: 0.35), lineWidth: 0.5)
             }
     }
 }
@@ -102,7 +146,23 @@ extension View {
     func glassCircleButton(size: CGFloat = 36) -> some View {
         frame(width: size, height: size)
             .background(.regularMaterial, in: Circle())
-            .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.5))
+            .overlay(Circle().strokeBorder(Color.glassStroke(opacity: 0.45), lineWidth: 0.5))
+    }
+
+    /// Sheet chrome that follows light and dark appearance, including the navigation bar.
+    func themedSheet() -> some View {
+        modifier(ThemedSheetModifier())
+    }
+}
+
+private struct ThemedSheetModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .glassBackground()
+            .presentationBackground(Color.appBackground)
+            .toolbarColorScheme(colorScheme == .dark ? .dark : .light, for: .navigationBar)
     }
 }
 
@@ -119,6 +179,8 @@ struct ContentView: View {
     @State private var showingSpeechSheet = false
     @State private var showingDatePicker = false
     @State private var datePickerDrag: CGFloat = 0
+    /// 0 undecided, 1 vertical dismiss, 2 horizontal month swipe.
+    @State private var datePickerDragAxis = 0
     /// Layout height of the drawer, including the status-bar fill. Starts large so the closed drawer is fully offscreen before the first measurement.
     @State private var datePickerHeight: CGFloat = 1000
     @State private var datePickerTopInset: CGFloat = 0
@@ -188,17 +250,29 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: showingSpeechSheet)
-        .onAppear { updateWidgetData() }
+        .onAppear {
+            reconcileSyncedData()
+        }
+        // @Query updates from CloudKit also fire these, so the widget stays current after remote sync.
         .onChange(of: todayIntakeSignature) { updateWidgetData() }
         .onChange(of: dailyGoal) { updateWidgetData() }
+        .onChange(of: allEntries.count) { updateWidgetData() }
+        .onChange(of: allSettings.count) {
+            reconcileSyncedData()
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { updateWidgetData() }
+            if phase == .active { reconcileSyncedData() }
         }
         .onOpenURL { url in
             if url.scheme == "calorietracker" && url.host == "voice" {
                 showingSpeechSheet = true
             }
         }
+    }
+
+    private func reconcileSyncedData() {
+        SettingsDeduplicator.deduplicateIfNeeded(in: modelContext)
+        updateWidgetData()
     }
 
     private func updateWidgetData() {
@@ -311,7 +385,10 @@ struct ContentView: View {
                 selectedDate: $selectedDate,
                 allEntries: allEntries,
                 dailyGoal: dailyGoal,
-                onDaySelected: { closeDatePicker() }
+                showsContainer: false,
+                onDaySelected: { closeDatePicker() },
+                onDismissDragChanged: { updateDatePickerDrag($0) },
+                onDismissDragEnded: { endDatePickerDrag($0) }
             )
             .padding(.horizontal, 16)
             .padding(.top, topInset + 8)
@@ -321,6 +398,9 @@ struct ContentView: View {
                 .frame(width: 36, height: 5)
                 .padding(.top, 10)
                 .padding(.bottom, 14)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .gesture(datePickerDismissGesture)
         }
         .frame(maxWidth: .infinity)
         .background {
@@ -329,7 +409,7 @@ struct ContentView: View {
                 bottomTrailingRadius: 28,
                 style: .continuous
             )
-            .fill(Color(white: 0.97))
+            .fill(Color.white)
             .shadow(color: .black.opacity(0.14), radius: 24, y: 10)
         }
         .background {
@@ -341,7 +421,6 @@ struct ContentView: View {
                     }
             }
         }
-        .simultaneousGesture(datePickerDismissGesture)
     }
 
     private func setDatePickerHeight(_ newHeight: CGFloat) {
@@ -364,22 +443,33 @@ struct ContentView: View {
 
     private var datePickerDismissGesture: some Gesture {
         DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                let vertical = value.translation.height
-                guard vertical < 0, abs(vertical) > abs(value.translation.width) else { return }
-                datePickerDrag = vertical
+            .onChanged { updateDatePickerDrag($0) }
+            .onEnded { endDatePickerDrag($0) }
+    }
+
+    private func updateDatePickerDrag(_ value: DragGesture.Value) {
+        let vertical = value.translation.height
+        let horizontal = value.translation.width
+        if datePickerDragAxis == 0 {
+            guard max(abs(vertical), abs(horizontal)) > 12 else { return }
+            datePickerDragAxis = abs(vertical) > abs(horizontal) ? 1 : 2
+        }
+        guard datePickerDragAxis == 1, vertical < 0 else { return }
+        datePickerDrag = vertical
+    }
+
+    private func endDatePickerDrag(_ value: DragGesture.Value) {
+        let wasVertical = datePickerDragAxis == 1
+        datePickerDragAxis = 0
+        guard wasVertical else { return }
+        let vertical = value.translation.height
+        if vertical < -70 || value.predictedEndTranslation.height < -140 {
+            closeDatePicker()
+        } else if datePickerDrag != 0 {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                datePickerDrag = 0
             }
-            .onEnded { value in
-                let vertical = value.translation.height
-                let isUpward = abs(vertical) > abs(value.translation.width) && vertical < 0
-                if isUpward && (vertical < -70 || value.predictedEndTranslation.height < -140) {
-                    closeDatePicker()
-                } else if datePickerDrag != 0 {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                        datePickerDrag = 0
-                    }
-                }
-            }
+        }
     }
 
     private func closeDatePicker() {
@@ -427,9 +517,9 @@ struct ContentView: View {
         .background(alignment: .bottom) {
             LinearGradient(
                 colors: [
-                    Color(white: 0.97).opacity(0),
-                    Color(white: 0.97).opacity(0.85),
-                    Color(white: 0.97)
+                    Color(lightWhite: 0.97, lightAlpha: 0, darkWhite: 0.11, darkAlpha: 0),
+                    Color(lightWhite: 0.97, lightAlpha: 0.85, darkWhite: 0.11, darkAlpha: 0.85),
+                    Color.appBackground
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -678,29 +768,69 @@ struct CalendarGridView: View {
     @Binding var selectedDate: Date
     let allEntries: [FoodEntry]
     let dailyGoal: Int
+    var showsContainer: Bool = true
     var onDaySelected: (() -> Void)? = nil
-    @State private var displayedMonth = Date()
-    @State private var dragOffset: CGFloat = 0
-    @State private var calendarWidth: CGFloat = 0
+    var onDismissDragChanged: ((DragGesture.Value) -> Void)? = nil
+    var onDismissDragEnded: ((DragGesture.Value) -> Void)? = nil
+    @State private var displayedMonth: Date
+    @State private var scrolledMonth: Date?
+    @State private var caloriesByDay: [Date: Int] = [:]
 
     private let calendar = Calendar.current
+
+    init(
+        selectedDate: Binding<Date>,
+        allEntries: [FoodEntry],
+        dailyGoal: Int,
+        showsContainer: Bool = true,
+        onDaySelected: (() -> Void)? = nil,
+        onDismissDragChanged: ((DragGesture.Value) -> Void)? = nil,
+        onDismissDragEnded: ((DragGesture.Value) -> Void)? = nil
+    ) {
+        _selectedDate = selectedDate
+        self.allEntries = allEntries
+        self.dailyGoal = dailyGoal
+        self.showsContainer = showsContainer
+        self.onDaySelected = onDaySelected
+        self.onDismissDragChanged = onDismissDragChanged
+        self.onDismissDragEnded = onDismissDragEnded
+        let month = Self.monthStart(for: selectedDate.wrappedValue)
+        _displayedMonth = State(initialValue: month)
+        _scrolledMonth = State(initialValue: month)
+    }
+
+    private static func monthStart(for date: Date, calendar: Calendar = .current) -> Date {
+        calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? date
+    }
     private let weekdaySymbols = Calendar.current.veryShortWeekdaySymbols
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
 
     private func totalCalories(for date: Date) -> Int {
-        allEntries.filter { calendar.isDate($0.date, inSameDayAs: date) }.reduce(0) { $0 + $1.calories }
+        caloriesByDay[calendar.startOfDay(for: date)] ?? 0
+    }
+
+    /// Changes when a logged calorie total or day changes, without scanning entries once per cell.
+    private var entriesRevision: Int {
+        var revision = allEntries.count
+        for entry in allEntries {
+            revision = revision &* 31 &+ entry.calories
+            revision = revision &* 31 &+ Int(entry.date.timeIntervalSinceReferenceDate.rounded())
+        }
+        return revision
+    }
+
+    private func rebuildCalorieIndex() {
+        var totals: [Date: Int] = [:]
+        totals.reserveCapacity(allEntries.count)
+        for entry in allEntries {
+            let day = calendar.startOfDay(for: entry.date)
+            totals[day, default: 0] += entry.calories
+        }
+        caloriesByDay = totals
     }
 
     private var monthTitle: String {
         displayedMonth.formatted(.dateTime.month(.wide).year())
-    }
-
-    private var previousMonth: Date {
-        calendar.date(byAdding: .month, value: -1, to: displayedMonth) ?? displayedMonth
-    }
-
-    private var nextMonth: Date {
-        calendar.date(byAdding: .month, value: 1, to: displayedMonth) ?? displayedMonth
     }
 
     private func calendarDays(for month: Date) -> [CalendarDay] {
@@ -734,8 +864,6 @@ struct CalendarGridView: View {
         return days
     }
 
-    @State private var isDragging = false
-
     @ViewBuilder
     private func dayGrid(for month: Date) -> some View {
         LazyVGrid(columns: columns, spacing: 2) {
@@ -745,19 +873,19 @@ struct CalendarGridView: View {
                     let isToday = calendar.isDateInToday(date)
                     let calories = totalCalories(for: date)
 
-                    CalendarDayCellContent(
-                        date: date,
-                        isSelected: isSelected,
-                        isToday: isToday,
-                        calories: calories,
-                        goal: dailyGoal
-                    )
-                    .onTapGesture {
-                        if !isDragging {
-                            selectedDate = date
-                            onDaySelected?()
-                        }
+                    Button {
+                        selectedDate = date
+                        onDaySelected?()
+                    } label: {
+                        CalendarDayCellContent(
+                            date: date,
+                            isSelected: isSelected,
+                            isToday: isToday,
+                            calories: calories,
+                            goal: dailyGoal
+                        )
                     }
+                    .buttonStyle(.plain)
                 } else {
                     Color.clear
                         .frame(height: 32)
@@ -767,129 +895,164 @@ struct CalendarGridView: View {
         .transaction { $0.animation = nil }
     }
 
+    private var pagingMonths: [Date] {
+        let today = Self.monthStart(for: Date(), calendar: calendar)
+        let selected = Self.monthStart(for: selectedDate, calendar: calendar)
+        guard let earliest = calendar.date(byAdding: .month, value: -120, to: today),
+              let latest = calendar.date(byAdding: .month, value: 36, to: today) else {
+            return [today]
+        }
+        let lower = min(earliest, selected)
+        let upper = max(latest, selected)
+        var months: [Date] = []
+        var cursor = lower
+        while cursor <= upper {
+            months.append(cursor)
+            guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }
+            cursor = next
+        }
+        return months
+    }
+
     var body: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Button {
-                    shiftMonth(by: -1)
-                } label: {
-                    LucideIcon(type: .chevronLeft, size: 14, strokeWidth: 2, color: .textPrimary)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(CalendarNavButtonStyle())
-
-                Spacer()
-
-                MonthTitleButton(title: monthTitle) {
-                    let today = Date()
-                    selectedDate = today
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        displayedMonth = today
+            VStack(spacing: 10) {
+                HStack(spacing: 12) {
+                    Button {
+                        shiftMonth(by: -1)
+                    } label: {
+                        LucideIcon(type: .chevronLeft, size: 14, strokeWidth: 2, color: .textPrimary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
-                    onDaySelected?()
+                    .buttonStyle(CalendarNavButtonStyle())
+
+                    Spacer()
+
+                    MonthTitleButton(title: monthTitle) {
+                        let today = Date()
+                        selectedDate = today
+                        showMonth(Self.monthStart(for: today, calendar: calendar))
+                        onDaySelected?()
+                    }
+
+                    Spacer()
+
+                    Button {
+                        shiftMonth(by: 1)
+                    } label: {
+                        LucideIcon(type: .chevronRight, size: 14, strokeWidth: 2, color: .textPrimary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(CalendarNavButtonStyle())
                 }
 
-                Spacer()
-
-                Button {
-                    shiftMonth(by: 1)
-                } label: {
-                    LucideIcon(type: .chevronRight, size: 14, strokeWidth: 2, color: .textPrimary)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
+                HStack(spacing: 2) {
+                    ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                        Text(symbol)
+                            .font(.hostGrotesk(14, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 22)
+                    }
                 }
-                .buttonStyle(CalendarNavButtonStyle())
+                .transaction { $0.animation = nil }
             }
+            .contentShape(Rectangle())
+            .modifier(HeaderDismissGestureModifier(
+                isEnabled: onDismissDragChanged != nil,
+                onChanged: onDismissDragChanged,
+                onEnded: onDismissDragEnded
+            ))
 
-            HStack(spacing: 2) {
-                ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
-                    Text(symbol)
-                        .font(.hostGrotesk(14, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 22)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(pagingMonths, id: \.self) { month in
+                        dayGrid(for: month)
+                            .containerRelativeFrame(.horizontal)
+                            .id(month)
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .transaction { $0.animation = nil }
-
-            GeometryReader { geo in
-                let width = geo.size.width
-                HStack(spacing: 0) {
-                    dayGrid(for: previousMonth)
-                        .frame(width: width)
-                    dayGrid(for: displayedMonth)
-                        .frame(width: width)
-                    dayGrid(for: nextMonth)
-                        .frame(width: width)
-                }
-                .offset(x: -width + dragOffset)
-                .gesture(
-                    DragGesture(minimumDistance: 10, coordinateSpace: .local)
-                        .onChanged { value in
-                            if abs(value.translation.width) > abs(value.translation.height) {
-                                isDragging = true
-                                dragOffset = value.translation.width
-                            }
-                        }
-                        .onEnded { value in
-                            let threshold = width * 0.25
-                            let predicted = value.predictedEndTranslation.width
-
-                            if value.translation.width < -threshold || predicted < -width * 0.5 {
-                                completeMonthTransition(direction: 1, width: width)
-                            } else if value.translation.width > threshold || predicted > width * 0.5 {
-                                completeMonthTransition(direction: -1, width: width)
-                            } else {
-                                withAnimation(.easeOut(duration: 0.2)) {
-                                    dragOffset = 0
-                                }
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                                isDragging = false
-                            }
-                        }
-                )
-                .onAppear { calendarWidth = width }
-                .onChange(of: geo.size.width) { _, newWidth in calendarWidth = newWidth }
-            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $scrolledMonth, anchor: .leading)
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
             .frame(height: 204)
-            .clipped()
         }
         .geometryGroup()
-        .padding(12)
+        .padding(showsContainer ? 12 : 0)
         .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.white)
-                .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
+            if showsContainer {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.elevatedSurface)
+                    .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
+            }
         }
         .contentShape(Rectangle())
         .onAppear {
-            displayedMonth = selectedDate
+            let month = Self.monthStart(for: selectedDate, calendar: calendar)
+            if !calendar.isDate(month, equalTo: displayedMonth, toGranularity: .month) || scrolledMonth == nil {
+                showMonth(month)
+            }
+            rebuildCalorieIndex()
+        }
+        .onChange(of: entriesRevision) { _, _ in
+            rebuildCalorieIndex()
+        }
+        .onChange(of: scrolledMonth) { _, newValue in
+            guard let newValue else { return }
+            guard !calendar.isDate(newValue, equalTo: displayedMonth, toGranularity: .month) else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                displayedMonth = newValue
+            }
         }
         .onChange(of: selectedDate) { _, newValue in
-            if !calendar.isDate(newValue, equalTo: displayedMonth, toGranularity: .month) {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    displayedMonth = newValue
-                }
-            }
+            let month = Self.monthStart(for: newValue, calendar: calendar)
+            guard !calendar.isDate(month, equalTo: displayedMonth, toGranularity: .month) else { return }
+            showMonth(month)
         }
     }
 
     private func shiftMonth(by value: Int) {
-        completeMonthTransition(direction: value, width: calendarWidth)
+        guard let target = calendar.date(byAdding: .month, value: value, to: displayedMonth) else { return }
+        showMonth(Self.monthStart(for: target, calendar: calendar), animated: true)
     }
 
-    private func completeMonthTransition(direction: Int, width: CGFloat) {
-        let target: CGFloat = direction > 0 ? -width : width
-        withAnimation(.easeOut(duration: 0.25)) {
-            dragOffset = target
+    private func showMonth(_ month: Date, animated: Bool = false) {
+        let update = {
+            scrolledMonth = month
+            displayedMonth = month
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            if let newMonth = calendar.date(byAdding: .month, value: direction, to: displayedMonth) {
-                displayedMonth = newMonth
-            }
-            dragOffset = 0
+        if animated {
+            withAnimation(.smooth(duration: 0.28), update)
+        } else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction, update)
+        }
+    }
+}
+
+private struct HeaderDismissGestureModifier: ViewModifier {
+    let isEnabled: Bool
+    let onChanged: ((DragGesture.Value) -> Void)?
+    let onEnded: ((DragGesture.Value) -> Void)?
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.simultaneousGesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { onChanged?($0) }
+                    .onEnded { onEnded?($0) }
+            )
+        } else {
+            content
         }
     }
 }
@@ -959,7 +1122,7 @@ private struct CalendarDayCellContent: View {
                 .overlay {
                     if isHovered && !isSelected {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                            .strokeBorder(Color.glassStroke(opacity: 0.35), lineWidth: 0.5)
                     }
                 }
         }
@@ -1005,7 +1168,7 @@ private struct MonthTitleButton: View {
                         .overlay {
                             if isHovered {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                                    .strokeBorder(Color.glassStroke(opacity: 0.35), lineWidth: 0.5)
                             }
                         }
                 }
@@ -1031,7 +1194,7 @@ struct CalendarNavButtonStyle: ButtonStyle {
                         .fill(.regularMaterial)
                         .overlay {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                                .strokeBorder(Color.glassStroke(opacity: 0.35), lineWidth: 0.5)
                         }
                 }
             }
@@ -1234,7 +1397,7 @@ struct AddFoodSheet: View {
                 }
             }
         }
-        .glassBackground()
+        .themedSheet()
         .presentationDetents([.large])
     }
 }
@@ -1280,7 +1443,7 @@ struct QuickAddCoffeeCard: View {
                         .overlay {
                             if !milkEnabled {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                                    .strokeBorder(Color.glassStroke(opacity: 0.35), lineWidth: 0.5)
                             }
                         }
                 }
@@ -1302,7 +1465,7 @@ struct QuickAddCoffeeCard: View {
                         .overlay {
                             if !sweetEnabled {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                                    .strokeBorder(Color.glassStroke(opacity: 0.35), lineWidth: 0.5)
                             }
                         }
                 }
@@ -1423,7 +1586,7 @@ struct EditFoodSheet: View {
                 }
             }
         }
-        .glassBackground()
+        .themedSheet()
         .presentationDetents([.medium])
     }
 }
@@ -1638,7 +1801,7 @@ struct GoalSheet: View {
                 }
             }
         }
-        .glassBackground()
+        .themedSheet()
         .presentationDetents([.large])
     }
 
@@ -1920,7 +2083,7 @@ private struct WeekDayButton: View {
                         .fill(.regularMaterial)
                         .overlay {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                                .strokeBorder(Color.glassStroke(opacity: 0.35), lineWidth: 0.5)
                         }
                 }
             }
@@ -2392,13 +2555,15 @@ struct VoiceEntryOverlay: View {
                         }
                     }
 
-                    Text(statusMessage)
-                        .font(.hostGrotesk(15))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                    if let statusMessage {
+                        Text(statusMessage)
+                            .font(.hostGrotesk(15))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
 
                     if !recognizer.transcript.isEmpty {
-                        Text(recognizer.transcript)
+                        Text("“\(recognizer.transcript)”")
                             .font(.hostGrotesk(22, weight: .medium))
                             .foregroundStyle(Color.textPrimary)
                             .multilineTextAlignment(.center)
@@ -2430,14 +2595,8 @@ struct VoiceEntryOverlay: View {
                         }
                     }
                 }
-                .padding(.vertical, 32)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 28)
                 .frame(maxWidth: 520)
-                .background {
-                    GlassCardBackground(cornerRadius: 28)
-                        .shadow(color: .black.opacity(0.10), radius: 28, y: 14)
-                }
-                .padding(.horizontal, 20)
 
                 Spacer()
 
@@ -2492,7 +2651,7 @@ struct VoiceEntryOverlay: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
+                    .overlay(Capsule().strokeBorder(Color.glassStroke(opacity: 0.35), lineWidth: 0.5))
                     .padding(.bottom, 36)
                 }
             }
@@ -2518,9 +2677,9 @@ struct VoiceEntryOverlay: View {
         }
     }
 
-    private var statusMessage: String {
-        if let entry = displayEntry {
-            return isReviewing ? "Ready to log" : "Got it — \(entry.calories) cal"
+    private var statusMessage: String? {
+        if displayEntry != nil {
+            return isReviewing ? "Ready to log" : nil
         }
         if isReviewing {
             return "Tap Repeat to say it again"

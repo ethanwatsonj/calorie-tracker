@@ -35,9 +35,16 @@ enum AppIconProgressManager {
     }
 
     #if os(iOS) || os(visionOS)
+    #if !targetEnvironment(simulator)
     private static var requestedIconName: String?
+    #endif
 
     private static func setIOSIcon(named iconName: String) {
+        // The simulator's Launch Services icon queue raises an uncaught exception
+        // from setAlternateIconNameSilently, which aborts the process on launch.
+        #if targetEnvironment(simulator)
+        return
+        #else
         let app = UIApplication.shared
         guard app.supportsAlternateIcons else { return }
         guard app.alternateIconName != iconName, requestedIconName != iconName else { return }
@@ -45,13 +52,16 @@ enum AppIconProgressManager {
 
         // Public setAlternateIconName shows “You have changed the icon…”.
         // The Launch Services silent setter updates the icon without that alert.
+        // A nil completion is fatal: Launch Services sends it as the XPC reply block.
         if setIconSilently(iconName) { return }
 
         let selector = NSSelectorFromString("_setAlternateIconName:completionHandler:")
         guard app.responds(to: selector) else { return }
-        _ = app.perform(selector, with: iconName as NSString, with: nil)
+        invokeIconSetter(app, selector: selector, iconName: iconName)
+        #endif
     }
 
+    #if !targetEnvironment(simulator)
     private static func setIconSilently(_ iconName: String) -> Bool {
         let silent = NSSelectorFromString("setAlternateIconNameSilently:completionHandler:")
         let currentProcess = NSSelectorFromString("bundleRecordForCurrentProcess")
@@ -60,13 +70,32 @@ enum AppIconProgressManager {
             guard let recordClass = NSClassFromString(className) as? NSObject.Type else { continue }
             guard recordClass.responds(to: currentProcess),
                   let unmanaged = recordClass.perform(currentProcess) else { continue }
-            let record = unmanaged.takeUnretainedValue()
+            guard let record = unmanaged.takeUnretainedValue() as? NSObject else { continue }
             guard record.responds(to: silent) else { continue }
-            _ = record.perform(silent, with: iconName as NSString, with: nil)
+            invokeIconSetter(record, selector: silent, iconName: iconName)
             return true
         }
         return false
     }
+
+    /// `perform(_:with:with:)` cannot pass a block, so a nil handler becomes a NULL
+    /// XPC reply and the process is aborted on launch.
+    private static func invokeIconSetter(_ target: NSObject, selector: Selector, iconName: String) {
+        typealias Completion = @convention(block) (Error?) -> Void
+        typealias Setter = @convention(c) (AnyObject, Selector, NSString, Completion) -> Void
+        let implementation = target.method(for: selector)
+        let setter = unsafeBitCast(implementation, to: Setter.self)
+        let completion: Completion = { error in
+            guard error != nil else { return }
+            DispatchQueue.main.async {
+                if requestedIconName == iconName {
+                    requestedIconName = nil
+                }
+            }
+        }
+        setter(target, selector, iconName as NSString, completion)
+    }
+    #endif
     #endif
 
     #if os(macOS)

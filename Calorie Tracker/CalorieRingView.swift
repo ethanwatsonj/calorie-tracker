@@ -3,6 +3,7 @@ import SwiftUI
 struct CalorieRingView: View {
     let consumed: Int
     let goal: Int
+    @Environment(\.colorScheme) private var colorScheme
 
     private var rawProgress: Double {
         guard goal > 0 else { return 0 }
@@ -49,7 +50,7 @@ struct CalorieRingView: View {
                 Circle()
                     .trim(from: 0, to: overlapProgress)
                     .stroke(ringColor.opacity(0.55), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .blendMode(.multiply)
+                    .blendMode(colorScheme == .dark ? .screen : .multiply)
                     .rotationEffect(.degrees(-90))
                     .animation(.easeInOut(duration: 0.5), value: overlapProgress)
             } else {
@@ -87,6 +88,7 @@ struct MiniCalorieRing: View {
     var size: CGFloat = 22
     var lineWidth: CGFloat = 2.75
     var dimmed: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
 
     private var rawProgress: Double {
         guard goal > 0 else { return 0 }
@@ -132,7 +134,7 @@ struct MiniCalorieRing: View {
                 Circle()
                     .trim(from: 0, to: overlapProgress)
                     .stroke(ringColor.opacity(0.55), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .blendMode(.multiply)
+                    .blendMode(colorScheme == .dark ? .screen : .multiply)
                     .rotationEffect(.degrees(-90))
                     .animation(.easeInOut(duration: 0.5), value: overlapProgress)
             } else {

@@ -19,7 +19,7 @@ struct Calorie_TrackerApp: App {
 
         do {
             let config = ModelConfiguration(
-                cloudKitDatabase: .automatic
+                cloudKitDatabase: .private("iCloud.ewew.design.Calorie-Tracker")
             )
             container = try ModelContainer(
                 for: FoodEntry.self, SavedFood.self, UserSettings.self, WeightEntry.self,
