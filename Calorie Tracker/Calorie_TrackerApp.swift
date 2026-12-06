@@ -17,12 +17,18 @@ struct Calorie_TrackerApp: App {
             }
         }
 
+        // Warm reachability for Tagalog cloud degrade path.
+        _ = PathReachability.shared
+
         do {
             let config = ModelConfiguration(
                 cloudKitDatabase: .private("iCloud.ewew.design.Calorie-Tracker")
             )
             container = try ModelContainer(
                 for: FoodEntry.self, SavedFood.self, UserSettings.self, WeightEntry.self,
+                    Routine.self, RoutineCheck.self,
+                    GratitudeSettings.self, GratitudeEntry.self,
+                    TagalogSettings.self, TagalogAttempt.self, TagalogSkillSignal.self, TagalogProficiency.self,
                 configurations: config
             )
         } catch {

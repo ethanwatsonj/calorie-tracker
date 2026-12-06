@@ -174,7 +174,8 @@ struct ContentView: View {
     @Query private var allSettings: [UserSettings]
     @Environment(\.modelContext) private var modelContext
     @State private var selectedDate = Date()
-    @State private var showingGoalSheet = false
+    @State private var selectedModule: DayModule = .calories
+    @State private var showingSettingsSheet = false
     @State private var showingAddSheet = false
     @State private var showingSpeechSheet = false
     @State private var showingDatePicker = false
@@ -232,8 +233,8 @@ struct ContentView: View {
             }
         }
         .foregroundStyle(Color.textPrimary)
-        .sheet(isPresented: $showingGoalSheet) {
-            GoalSheet()
+        .sheet(isPresented: $showingSettingsSheet) {
+            SettingsSheet()
         }
         .sheet(isPresented: $showingAddSheet) {
             AddFoodSheet(date: selectedDate)
@@ -313,28 +314,32 @@ struct ContentView: View {
                         HStack {
                             Spacer()
                             Button {
-                                showingGoalSheet = true
+                                showingSettingsSheet = true
                             } label: {
-                                LucideIcon(type: .crosshair, size: 16, color: .textPrimary)
+                                Image(systemName: "gearshape")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(Color.textPrimary)
                                     .glassCircleButton(size: 36)
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Settings")
                         }
                     }
                     .padding(.horizontal, 20)
 
-                    oneDaySummary
+                    DayModuleRail(selection: $selectedModule)
 
-                    foodListSection
-                        .padding(.horizontal)
-                        .padding(.bottom, 140)
+                    compactModuleBody
+                        .padding(.bottom, selectedModule == .calories ? 140 : 40)
                 }
                 .padding(.top, 12)
             }
             .glassBackground()
 
-            bottomTabBar
+            if selectedModule == .calories {
+                bottomTabBar
+            }
         }
         .background {
             GeometryReader { geo in
@@ -483,6 +488,28 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
+    private var compactModuleBody: some View {
+        switch selectedModule {
+        case .calories:
+            VStack(spacing: 16) {
+                oneDaySummary
+                foodListSection
+                    .padding(.horizontal)
+            }
+        case .routines:
+            RoutinesView(selectedDate: $selectedDate) {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    selectedModule = .tagalog
+                }
+            }
+        case .tagalog:
+            TagalogPracticeView(selectedDate: selectedDate)
+        case .gratitude:
+            GratitudeView(selectedDate: selectedDate)
+        }
+    }
+
     private static let tabBarActionSize: CGFloat = 52
 
     private var bottomTabBar: some View {
@@ -613,47 +640,82 @@ struct ContentView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(selectedDateLabel)
                                         .font(.hostGrotesk(22, weight: .semibold))
-                                    Text("\(todayTotal) of \(dailyGoal) cal")
-                                        .font(.hostGrotesk(15))
-                                        .foregroundStyle(.secondary)
+                                    if selectedModule == .calories {
+                                        Text("\(todayTotal) of \(dailyGoal) cal")
+                                            .font(.hostGrotesk(15))
+                                            .foregroundStyle(.secondary)
+                                    } else {
+                                        Text(selectedModule.title)
+                                            .font(.hostGrotesk(15))
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
 
                                 Spacer()
 
                                 Button {
-                                    showingGoalSheet = true
+                                    showingSettingsSheet = true
                                 } label: {
-                                    LucideIcon(type: .crosshair, size: 14, color: .textPrimary)
+                                    Image(systemName: "gearshape")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(Color.textPrimary)
                                         .glassCircleButton(size: 30)
                                         .contentShape(Circle())
                                 }
                                 .buttonStyle(CalendarNavButtonStyle())
-                                .help("Set daily goal")
+                                .help("Settings")
                             }
                             .padding(.horizontal, 16)
                             .padding(.top, 14)
                             .padding(.bottom, 10)
 
-                            dailySummary(ringWidthFactor: 0.55, maxRingSize: 260, aspectRatio: 1.0)
+                            DayModuleRail(selection: $selectedModule)
+                                .padding(.bottom, 8)
 
-                            foodListSection
-                                .padding(.horizontal, 12)
+                            wideModuleBody
                                 .padding(.bottom, 12)
                         }
                         .glassCard(cornerRadius: 20)
                     }
                     .padding(5)
-                    .padding(.bottom, 80)
+                    .padding(.bottom, selectedModule == .calories ? 80 : 24)
                 }
                 .glassBackground()
 
-                addFAB
-                    .padding(20)
+                if selectedModule == .calories {
+                    addFAB
+                        .padding(20)
+                }
             }
             .frame(minWidth: 320)
         }
         .padding(24)
         .glassBackground()
+    }
+
+    @ViewBuilder
+    private var wideModuleBody: some View {
+        switch selectedModule {
+        case .calories:
+            VStack(spacing: 0) {
+                dailySummary(ringWidthFactor: 0.55, maxRingSize: 260, aspectRatio: 1.0)
+                foodListSection
+                    .padding(.horizontal, 12)
+            }
+        case .routines:
+            RoutinesView(selectedDate: $selectedDate) {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    selectedModule = .tagalog
+                }
+            }
+            .padding(.top, 4)
+        case .tagalog:
+            TagalogPracticeView(selectedDate: selectedDate)
+                .padding(.top, 4)
+        case .gratitude:
+            GratitudeView(selectedDate: selectedDate)
+                .padding(.top, 4)
+        }
     }
 
     // MARK: - Shared Components
@@ -1594,6 +1656,9 @@ struct EditFoodSheet: View {
 // MARK: - Goal Sheet
 
 struct GoalSheet: View {
+    /// When true, used as a pushed Settings destination (no outer dismiss chrome / sheet chrome).
+    var embedded: Bool = false
+
     @Query(sort: \FoodEntry.date) private var allEntries: [FoodEntry]
     @Query private var settings: [UserSettings]
     @Query(sort: \WeightEntry.date) private var weightEntries: [WeightEntry]
@@ -1676,133 +1741,160 @@ struct GoalSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    goalSummary
+        Group {
+            if embedded {
+                goalForm
+                    .navigationTitle("Calories & weight")
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    #endif
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save") {
+                                saveSettings()
+                                dismiss()
+                            }
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Color.scarlet)
+                        }
+                    }
+                    .onAppear(perform: loadFields)
+            } else {
+                NavigationStack {
+                    goalForm
+                        .navigationTitle("Goals")
+                        #if os(iOS)
+                        .navigationBarTitleDisplayMode(.inline)
+                        #endif
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Cancel") { dismiss() }
+                            }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Save") {
+                                    saveSettings()
+                                    dismiss()
+                                }
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Color.scarlet)
+                            }
+                        }
+                        .onAppear(perform: loadFields)
+                }
+                .themedSheet()
+                .presentationDetents([.large])
+            }
+        }
+    }
 
+    private var goalForm: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                goalSummary
+
+                HStack {
+                    Text("Daily calories (TDEE)")
+                    Spacer()
+                    TextField("cal", text: $maintenanceText)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 80)
+                        #if os(iOS)
+                        .keyboardType(.numberPad)
+                        #endif
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 12)
+                .glassInset(cornerRadius: 14)
+
+                VStack(alignment: .trailing, spacing: 6) {
+                    HStack(spacing: 10) {
+                        Text("Weekly goal")
+                            .layoutPriority(1)
+                        Picker("Weekly goal", selection: $selectedLossRate) {
+                            ForEach(Self.lossRates, id: \.value) { rate in
+                                Text(rate.label).tag(rate.value)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .glassInset(cornerRadius: 14)
+
+                    HStack(spacing: 4) {
+                        Text("Daily goal")
+                            .foregroundStyle(.secondary)
+                        Text("\(computedGoal)")
+                            .foregroundStyle(Color.textPrimary)
+                            .contentTransition(.numericText())
+                        Text("cal")
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.hostGrotesk(12))
+                    .monospacedDigit()
+                    .animation(.easeInOut(duration: 0.15), value: computedGoal)
+                    .padding(.trailing, 4)
+                }
+
+                VStack(spacing: 0) {
                     HStack {
-                        Text("Daily calories (TDEE)")
+                        Text("Current weight")
                         Spacer()
-                        TextField("cal", text: $maintenanceText)
+                        TextField("lbs", text: $weightText)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 80)
                             #if os(iOS)
-                            .keyboardType(.numberPad)
+                            .keyboardType(.decimalPad)
                             #endif
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
-                    .glassInset(cornerRadius: 14)
 
-                    VStack(alignment: .trailing, spacing: 6) {
-                        HStack(spacing: 10) {
-                            Text("Weekly goal")
-                                .layoutPriority(1)
-                            Picker("Weekly goal", selection: $selectedLossRate) {
-                                ForEach(Self.lossRates, id: \.value) { rate in
-                                    Text(rate.label).tag(rate.value)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .glassInset(cornerRadius: 14)
-
-                        HStack(spacing: 4) {
-                            Text("Daily goal")
-                                .foregroundStyle(.secondary)
-                            Text("\(computedGoal)")
-                                .foregroundStyle(Color.textPrimary)
-                                .contentTransition(.numericText())
-                            Text("cal")
-                                .foregroundStyle(.secondary)
-                        }
-                        .font(.hostGrotesk(12))
-                        .monospacedDigit()
-                        .animation(.easeInOut(duration: 0.15), value: computedGoal)
-                        .padding(.trailing, 4)
+                    HStack {
+                        Text("Goal weight")
+                        Spacer()
+                        TextField("lbs", text: $goalWeightText)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 80)
+                            #if os(iOS)
+                            .keyboardType(.decimalPad)
+                            #endif
                     }
-
-                    VStack(spacing: 0) {
-                        HStack {
-                            Text("Current weight")
-                            Spacer()
-                            TextField("lbs", text: $weightText)
-                                .multilineTextAlignment(.trailing)
-                                .frame(width: 80)
-                                #if os(iOS)
-                                .keyboardType(.decimalPad)
-                                #endif
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 12)
-
-                        HStack {
-                            Text("Goal weight")
-                            Spacer()
-                            TextField("lbs", text: $goalWeightText)
-                                .multilineTextAlignment(.trailing)
-                                .frame(width: 80)
-                                #if os(iOS)
-                                .keyboardType(.decimalPad)
-                                #endif
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 12)
-                    }
-                    .glassInset(cornerRadius: 14)
-
-                    if let latest = weightEntries.last {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Last weigh-in: \(String(format: "%.1f", latest.weight)) lbs")
-                                .foregroundStyle(.secondary)
-                            Text(latest.date, format: .dateTime.month(.abbreviated).day())
-                                .font(.hostGrotesk(12))
-                                .foregroundStyle(.secondary.opacity(0.7))
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .glassCard(cornerRadius: 14, shadow: false)
-                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
-            }
-            .navigationTitle("Goals")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        saveSettings()
-                        dismiss()
+                .glassInset(cornerRadius: 14)
+
+                if let latest = weightEntries.last {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Last weigh-in: \(String(format: "%.1f", latest.weight)) lbs")
+                            .foregroundStyle(.secondary)
+                        Text(latest.date, format: .dateTime.month(.abbreviated).day())
+                            .font(.hostGrotesk(12))
+                            .foregroundStyle(.secondary.opacity(0.7))
                     }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color.scarlet)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .glassCard(cornerRadius: 14, shadow: false)
                 }
             }
-            .onAppear {
-                let s = currentSettings
-                maintenanceText = "\(s?.maintenanceCalories ?? 2400)"
-                selectedLossRate = s?.weeklyLossRate ?? 1.0
-                if let w = s?.currentWeight, w > 0 {
-                    weightText = String(format: "%.1f", w)
-                }
-                if let g = s?.goalWeight, g > 0 {
-                    goalWeightText = String(format: "%.1f", g)
-                }
-            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
-        .themedSheet()
-        .presentationDetents([.large])
+    }
+
+    private func loadFields() {
+        let s = currentSettings
+        maintenanceText = "\(s?.maintenanceCalories ?? 2400)"
+        selectedLossRate = s?.weeklyLossRate ?? 1.0
+        if let w = s?.currentWeight, w > 0 {
+            weightText = String(format: "%.1f", w)
+        }
+        if let g = s?.goalWeight, g > 0 {
+            goalWeightText = String(format: "%.1f", g)
+        }
     }
 
     private var goalSummary: some View {
@@ -2719,5 +2811,10 @@ struct VoiceEntryOverlay: View {
 
 #Preview {
     ContentView()
-        .modelContainer(for: [FoodEntry.self, SavedFood.self, UserSettings.self, WeightEntry.self], inMemory: true)
+        .modelContainer(for: [
+            FoodEntry.self, SavedFood.self, UserSettings.self, WeightEntry.self,
+            Routine.self, RoutineCheck.self,
+            GratitudeSettings.self, GratitudeEntry.self,
+            TagalogSettings.self, TagalogAttempt.self, TagalogSkillSignal.self, TagalogProficiency.self
+        ], inMemory: true)
 }

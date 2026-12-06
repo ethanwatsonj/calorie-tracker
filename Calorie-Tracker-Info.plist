@@ -7,9 +7,11 @@
 		<string>remote-notification</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Used to capture your voice when logging food by speech.</string>
+	<string>Used to capture your voice for food logging and Tagalog practice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Used to transcribe food items and calories you speak aloud.</string>
+	<string>Used to transcribe food logging and Tagalog practice attempts.</string>
+	<key>CFBundleDisplayName</key>
+	<string>Dew</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
