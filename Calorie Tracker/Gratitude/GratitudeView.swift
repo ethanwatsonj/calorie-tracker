@@ -46,15 +46,15 @@ struct GratitudeView: View {
                     .padding(.horizontal, 20)
             }
 
-            // One strong prompt + spacious free-write (stoic.-style moment).
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
+            // Free-write leads; prompt stays quiet.
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(currentPrompt)
-                        .font(.hostGrotesk(24, weight: .semibold))
-                        .foregroundStyle(Color.textPrimary)
+                        .font(.hostGrotesk(13, weight: .medium))
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 4)
 
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) {
@@ -62,31 +62,27 @@ struct GratitudeView: View {
                         }
                     } label: {
                         Text("Change")
-                            .font(.hostGrotesk(13, weight: .medium))
-                            .foregroundStyle(Color.scarlet)
+                            .font(.hostGrotesk(12, weight: .medium))
+                            .foregroundStyle(Color.textPrimary.opacity(0.4))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Change prompt")
                 }
 
-                Text("Anything counts — a person, a detail, a pause.")
-                    .font(.hostGrotesk(14))
-                    .foregroundStyle(.secondary)
-
                 ZStack(alignment: .topLeading) {
                     if draft.isEmpty {
                         Text("Start writing…")
-                            .font(.hostGrotesk(18))
+                            .font(.hostGrotesk(22))
                             .foregroundStyle(Color.textPrimary.opacity(0.28))
-                            .padding(.top, 8)
+                            .padding(.top, 6)
                             .allowsHitTesting(false)
                     }
 
                     TextEditor(text: $draft)
-                        .font(.hostGrotesk(18))
+                        .font(.hostGrotesk(22))
                         .foregroundStyle(Color.textPrimary)
                         .scrollContentBackground(.hidden)
-                        .frame(minHeight: 160)
+                        .frame(minHeight: 200)
                         .padding(.horizontal, -4)
                 }
             }
