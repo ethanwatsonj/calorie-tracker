@@ -133,7 +133,10 @@ struct RoutineRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .onTapGesture { onEdit() }
+            .onTapGesture { handleRowTap() }
+            .contextMenu {
+                Button("Edit") { onEdit() }
+            }
 
             Button {
                 handleAction()
@@ -157,18 +160,12 @@ struct RoutineRow: View {
         case .tagalogPractice:
             return isComplete ? "Again" : "Practice"
         case .timer:
-            if timerActive { return "Open" }
-            return isComplete ? "Again" : "Start"
+            return isComplete ? "Undo" : "Done"
         }
     }
 
     private var actionIsAccent: Bool {
-        switch routine.kind {
-        case .manual:
-            return !isComplete
-        case .tagalogPractice, .timer:
-            return true
-        }
+        !isComplete
     }
 
     private var subtitle: String {
@@ -185,7 +182,18 @@ struct RoutineRow: View {
                 let s = remaining % 60
                 return String(format: "Running · %d:%02d left", m, s)
             }
-            return "\(routine.resolvedTimerMinutes) min"
+            return "\(routine.resolvedTimerMinutes) min · tap to start"
+        }
+    }
+
+    private func handleRowTap() {
+        switch routine.kind {
+        case .timer:
+            onOpenTimer?()
+        case .tagalogPractice:
+            onOpenTagalog?()
+        case .manual:
+            onEdit()
         }
     }
 
@@ -196,7 +204,19 @@ struct RoutineRow: View {
         case .tagalogPractice:
             onOpenTagalog?()
         case .timer:
-            onOpenTimer?()
+            if isComplete {
+                RoutineCompletionService.clearTimerCompletion(
+                    routine: routine,
+                    on: selectedDate,
+                    in: modelContext
+                )
+            } else {
+                _ = RoutineCompletionService.completeTimer(
+                    routine: routine,
+                    on: selectedDate,
+                    in: modelContext
+                )
+            }
         }
     }
 }

@@ -530,4 +530,11 @@ enum RoutineCompletionService {
         }
         return completeTimer(routine: routine, on: day, in: context, at: completedAt)
     }
+
+    /// Clears today's completion for a timer routine (homepage Undo).
+    static func clearTimerCompletion(routine: Routine, on day: Date, in context: ModelContext) {
+        guard routine.kind == .timer, let existing = check(for: routine, on: day) else { return }
+        existing.completedAt = nil
+        try? context.save()
+    }
 }
