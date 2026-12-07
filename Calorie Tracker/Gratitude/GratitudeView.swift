@@ -50,7 +50,7 @@ struct GratitudeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(currentPrompt)
-                        .font(.hostGrotesk(13, weight: .medium))
+                        .font(.hostGrotesk(13, weight: .regular))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
