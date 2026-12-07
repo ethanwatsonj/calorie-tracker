@@ -101,7 +101,7 @@ struct RoutinesView: View {
     }
 }
 
-private struct RoutineRow: View {
+struct RoutineRow: View {
     @Environment(\.modelContext) private var modelContext
     let routine: Routine
     let selectedDate: Date

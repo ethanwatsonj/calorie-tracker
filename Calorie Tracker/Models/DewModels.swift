@@ -161,17 +161,18 @@ final class RoutineCheck {
 
 // MARK: - Gratitude
 
-enum GratitudePromptStyle: String, Codable, CaseIterable, Identifiable {
-    case free
-    case guided
+enum GratitudePromptDeck {
+    static let prompts: [String] = [
+        "What stayed with you today?",
+        "Who made something easier?",
+        "A small comfort you noticed.",
+        "Something that went quietly right.",
+        "What are you glad you didn’t rush?",
+        "A detail you’d miss if it were gone."
+    ]
 
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .free: return "Free text"
-        case .guided: return "Guided stems"
-        }
+    static func prompt(at index: Int) -> String {
+        prompts[index % prompts.count]
     }
 }
 
@@ -180,50 +181,57 @@ final class GratitudeSettings {
     var reminderEnabled: Bool = false
     /// Minutes from midnight.
     var reminderMinutes: Int = 20 * 60 + 30
-    var promptsPerEntry: Int = 3
-    var promptStyleRaw: String = GratitudePromptStyle.free.rawValue
-
-    var promptStyle: GratitudePromptStyle {
-        get { GratitudePromptStyle(rawValue: promptStyleRaw) ?? .free }
-        set { promptStyleRaw = newValue.rawValue }
-    }
+    /// Kept for CloudKit compatibility; UI no longer uses numbered line counts.
+    var promptsPerEntry: Int = 1
+    var promptStyleRaw: String = "moment"
 
     init(
         reminderEnabled: Bool = false,
-        reminderMinutes: Int = 20 * 60 + 30,
-        promptsPerEntry: Int = 3,
-        promptStyle: GratitudePromptStyle = .free
+        reminderMinutes: Int = 20 * 60 + 30
     ) {
         self.reminderEnabled = reminderEnabled
         self.reminderMinutes = reminderMinutes
-        self.promptsPerEntry = promptsPerEntry
-        self.promptStyleRaw = promptStyle.rawValue
     }
 }
 
+/// One gratitude moment. Multiple rows can share a `dayStart` as a quiet day timeline.
 @Model
 final class GratitudeEntry {
     var dayStart: Date = Date()
     var createdAt: Date = Date()
+    /// Prompt shown when the note was written.
+    var prompt: String = ""
+    /// Free-write body.
+    var body: String = ""
+    /// Legacy fields — kept additive for CloudKit; prefer `body`.
     var item1: String = ""
     var item2: String = ""
     var item3: String = ""
 
-    init(dayStart: Date, item1: String = "", item2: String = "", item3: String = "", createdAt: Date = Date()) {
+    init(
+        dayStart: Date,
+        prompt: String = "",
+        body: String = "",
+        createdAt: Date = Date()
+    ) {
         self.dayStart = dayStart
-        self.item1 = item1
-        self.item2 = item2
-        self.item3 = item3
+        self.prompt = prompt
+        self.body = body
         self.createdAt = createdAt
     }
 
-    var filledItems: [String] {
-        [item1, item2, item3]
+    var displayText: String {
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedBody.isEmpty { return trimmedBody }
+        return [item1, item2, item3]
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+            .joined(separator: "\n")
     }
 
-    var isEmpty: Bool { filledItems.isEmpty }
+    var isEmpty: Bool {
+        displayText.isEmpty
+    }
 }
 
 // MARK: - Tagalog

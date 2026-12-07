@@ -174,10 +174,15 @@ struct ContentView: View {
     @Query private var allSettings: [UserSettings]
     @Environment(\.modelContext) private var modelContext
     @State private var selectedDate = Date()
-    @State private var selectedModule: DayModule = .calories
     @State private var showingSettingsSheet = false
-    @State private var showingAddSheet = false
+    @State private var showingGlobalAdd = false
+    @State private var showingAddFoodSheet = false
     @State private var showingSpeechSheet = false
+    @State private var showingRoutineEditor = false
+    @State private var editingRoutine: Routine?
+    @State private var showingTagalog = false
+    @State private var showingGratitude = false
+    @State private var timerRoutine: Routine?
     @State private var showingDatePicker = false
     @State private var datePickerDrag: CGFloat = 0
     /// 0 undecided, 1 vertical dismiss, 2 horizontal month swipe.
@@ -236,8 +241,64 @@ struct ContentView: View {
         .sheet(isPresented: $showingSettingsSheet) {
             SettingsSheet()
         }
-        .sheet(isPresented: $showingAddSheet) {
+        .sheet(isPresented: $showingGlobalAdd) {
+            GlobalAddSheet { action in
+                handleGlobalAdd(action)
+            }
+        }
+        .sheet(isPresented: $showingAddFoodSheet) {
             AddFoodSheet(date: selectedDate)
+        }
+        .sheet(isPresented: $showingRoutineEditor) {
+            RoutineEditorSheet(routine: editingRoutine)
+        }
+        .sheet(isPresented: $showingGratitude) {
+            NavigationStack {
+                ScrollView {
+                    GratitudeView(selectedDate: selectedDate, showsTitle: false)
+                        .padding(.top, 8)
+                }
+                .navigationTitle("Gratitude")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingGratitude = false }
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Color.scarlet)
+                    }
+                }
+            }
+            .themedSheet()
+        }
+        .sheet(isPresented: $showingTagalog) {
+            NavigationStack {
+                ScrollView {
+                    TagalogPracticeView(selectedDate: selectedDate)
+                        .padding(.top, 8)
+                        .padding(.bottom, 24)
+                }
+                .navigationTitle("Tagalog")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { showingTagalog = false }
+                    }
+                }
+            }
+            .themedSheet()
+            .presentationDetents([.large])
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { timerRoutine != nil },
+            set: { if !$0 { timerRoutine = nil } }
+        )) {
+            if let timerRoutine {
+                RoutineTimerView(routine: timerRoutine, selectedDate: selectedDate)
+            }
         }
         .sheet(item: $entryToEdit) { entry in
             EditFoodSheet(entry: entry)
@@ -289,12 +350,28 @@ struct ContentView: View {
         WidgetDataManager.update(consumed: todayTotal, goal: dailyGoal)
     }
 
+    private func handleGlobalAdd(_ action: GlobalAddAction) {
+        switch action {
+        case .logFood:
+            showingAddFoodSheet = true
+        case .speakFood:
+            showingSpeechSheet = true
+        case .newRoutine:
+            editingRoutine = nil
+            showingRoutineEditor = true
+        case .tagalog:
+            showingTagalog = true
+        case .gratitude:
+            showingGratitude = true
+        }
+    }
+
     // MARK: - Compact Layout (iPhone)
 
     private var compactLayout: some View {
         ZStack(alignment: .bottom) {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 18) {
                     ZStack {
                         Button {
                             datePickerDrag = 0
@@ -334,18 +411,14 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 20)
 
-                    DayModuleRail(selection: $selectedModule)
-
-                    compactModuleBody
-                        .padding(.bottom, selectedModule == .calories ? 140 : 40)
+                    daySurfaceBody
+                        .padding(.bottom, 140)
                 }
                 .padding(.top, 12)
             }
             .glassBackground()
 
-            if selectedModule == .calories {
-                bottomTabBar
-            }
+            bottomTabBar
         }
         .background {
             GeometryReader { geo in
@@ -420,7 +493,7 @@ struct ContentView: View {
                 bottomTrailingRadius: 28,
                 style: .continuous
             )
-            .fill(Color.white)
+            .fill(Color.elevatedSurface)
             .shadow(color: .black.opacity(0.14), radius: 24, y: 10)
         }
         .background {
@@ -495,24 +568,32 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private var compactModuleBody: some View {
-        switch selectedModule {
-        case .calories:
-            VStack(spacing: 16) {
-                oneDaySummary
+    private var daySurfaceBody: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            oneDaySummary
+
+            VStack(alignment: .leading, spacing: 10) {
+                DaySectionHeader(title: "Calories")
+                    .padding(.horizontal, 20)
                 foodListSection
                     .padding(.horizontal)
             }
-        case .routines:
-            RoutinesView(selectedDate: $selectedDate) {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    selectedModule = .tagalog
+
+            DayRoutinesSection(
+                selectedDate: selectedDate,
+                onOpenTagalog: { showingTagalog = true },
+                onOpenTimer: { timerRoutine = $0 },
+                onEditRoutine: {
+                    editingRoutine = $0
+                    showingRoutineEditor = true
                 }
+            )
+            .padding(.horizontal, 20)
+
+            DayGratitudeSection(selectedDate: selectedDate) {
+                showingGratitude = true
             }
-        case .tagalog:
-            TagalogPracticeView(selectedDate: selectedDate)
-        case .gratitude:
-            GratitudeView(selectedDate: selectedDate)
+            .padding(.horizontal, 20)
         }
     }
 
@@ -535,7 +616,7 @@ struct ContentView: View {
             .buttonStyle(.plain)
 
             Button {
-                showingAddSheet = true
+                showingGlobalAdd = true
             } label: {
                 LucideIcon(type: .plus, size: 22, strokeWidth: 2.5, color: .white)
                     .frame(width: Self.tabBarActionSize, height: Self.tabBarActionSize)
@@ -544,6 +625,7 @@ struct ContentView: View {
                     .shadow(color: Color.scarlet.opacity(0.28), radius: 14, y: 6)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Add to today")
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
@@ -641,20 +723,14 @@ struct ContentView: View {
             ZStack(alignment: .bottomTrailing) {
                 ScrollView {
                     VStack(spacing: 16) {
-                        VStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 16) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(selectedDateLabel)
                                         .font(.hostGrotesk(22, weight: .semibold))
-                                    if selectedModule == .calories {
-                                        Text("\(todayTotal) of \(dailyGoal) cal")
-                                            .font(.hostGrotesk(15))
-                                            .foregroundStyle(.secondary)
-                                    } else {
-                                        Text(selectedModule.title)
-                                            .font(.hostGrotesk(15))
-                                            .foregroundStyle(.secondary)
-                                    }
+                                    Text("\(todayTotal) of \(dailyGoal) cal")
+                                        .font(.hostGrotesk(15))
+                                        .foregroundStyle(.secondary)
                                 }
 
                                 Spacer()
@@ -673,55 +749,47 @@ struct ContentView: View {
                             }
                             .padding(.horizontal, 16)
                             .padding(.top, 14)
-                            .padding(.bottom, 10)
 
-                            DayModuleRail(selection: $selectedModule)
-                                .padding(.bottom, 8)
+                            dailySummary(ringWidthFactor: 0.55, maxRingSize: 260, aspectRatio: 1.0)
 
-                            wideModuleBody
-                                .padding(.bottom, 12)
+                            VStack(alignment: .leading, spacing: 10) {
+                                DaySectionHeader(title: "Calories")
+                                    .padding(.horizontal, 16)
+                                foodListSection
+                                    .padding(.horizontal, 12)
+                            }
+
+                            DayRoutinesSection(
+                                selectedDate: selectedDate,
+                                onOpenTagalog: { showingTagalog = true },
+                                onOpenTimer: { timerRoutine = $0 },
+                                onEditRoutine: {
+                                    editingRoutine = $0
+                                    showingRoutineEditor = true
+                                }
+                            )
+                            .padding(.horizontal, 16)
+
+                            DayGratitudeSection(selectedDate: selectedDate) {
+                                showingGratitude = true
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
                         }
                         .glassCard(cornerRadius: 20)
                     }
                     .padding(5)
-                    .padding(.bottom, selectedModule == .calories ? 80 : 24)
+                    .padding(.bottom, 80)
                 }
                 .glassBackground()
 
-                if selectedModule == .calories {
-                    addFAB
-                        .padding(20)
-                }
+                addFAB
+                    .padding(20)
             }
             .frame(minWidth: 320)
         }
         .padding(24)
         .glassBackground()
-    }
-
-    @ViewBuilder
-    private var wideModuleBody: some View {
-        switch selectedModule {
-        case .calories:
-            VStack(spacing: 0) {
-                dailySummary(ringWidthFactor: 0.55, maxRingSize: 260, aspectRatio: 1.0)
-                foodListSection
-                    .padding(.horizontal, 12)
-            }
-        case .routines:
-            RoutinesView(selectedDate: $selectedDate) {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    selectedModule = .tagalog
-                }
-            }
-            .padding(.top, 4)
-        case .tagalog:
-            TagalogPracticeView(selectedDate: selectedDate)
-                .padding(.top, 4)
-        case .gratitude:
-            GratitudeView(selectedDate: selectedDate)
-                .padding(.top, 4)
-        }
     }
 
     // MARK: - Shared Components
@@ -797,7 +865,7 @@ struct ContentView: View {
             .buttonStyle(.plain)
 
             Button {
-                showingAddSheet = true
+                showingGlobalAdd = true
             } label: {
                 LucideIcon(type: .plus, size: 24, strokeWidth: 2.5, color: .white)
                     .frame(width: 56, height: 56)
@@ -806,6 +874,7 @@ struct ContentView: View {
                     .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Add to today")
         }
     }
 }

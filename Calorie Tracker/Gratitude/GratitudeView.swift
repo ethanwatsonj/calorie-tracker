@@ -1,18 +1,21 @@
 import SwiftUI
 import SwiftData
 import UserNotifications
+#if os(iOS)
+import UIKit
+#endif
 
 struct GratitudeView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \GratitudeEntry.dayStart, order: .reverse) private var entries: [GratitudeEntry]
+    @Query(sort: \GratitudeEntry.createdAt, order: .reverse) private var entries: [GratitudeEntry]
     @Query private var settingsRows: [GratitudeSettings]
 
     let selectedDate: Date
+    var showsTitle: Bool = true
 
-    @State private var item1 = ""
-    @State private var item2 = ""
-    @State private var item3 = ""
-    @State private var didLoad = false
+    @State private var promptIndex = Int.random(in: 0..<max(GratitudePromptDeck.prompts.count, 1))
+    @State private var draft = ""
+    @State private var justSaved = false
 
     private var settings: GratitudeSettings {
         if let first = settingsRows.first { return first }
@@ -21,124 +24,162 @@ struct GratitudeView: View {
 
     private var dayStart: Date { DewDay.start(of: selectedDate) }
 
-    private var existing: GratitudeEntry? {
-        entries.first { Calendar.current.isDate($0.dayStart, inSameDayAs: dayStart) }
-    }
-
-    private var promptCount: Int {
-        min(max(settings.promptsPerEntry, 1), 3)
-    }
-
-    private var stems: [String] {
-        switch settings.promptStyle {
-        case .free:
-            return Array(repeating: "Something you're grateful for", count: promptCount)
-        case .guided:
-            return [
-                "Someone who helped…",
-                "A small comfort today…",
-                "Something that went quietly right…"
-            ].prefix(promptCount).map { $0 }
+    private var todaysNotes: [GratitudeEntry] {
+        entries.filter {
+            Calendar.current.isDate($0.dayStart, inSameDayAs: dayStart) && !$0.isEmpty
         }
     }
 
+    private var currentPrompt: String {
+        GratitudePromptDeck.prompt(at: promptIndex)
+    }
+
+    private var canSave: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Journal")
+        VStack(alignment: .leading, spacing: 22) {
+            if showsTitle {
+                Text("Gratitude")
                     .font(.hostGrotesk(18, weight: .semibold))
-                Text(daytimeCopy)
+                    .padding(.horizontal, 20)
+            }
+
+            // One strong prompt + spacious free-write (stoic.-style moment).
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(currentPrompt)
+                        .font(.hostGrotesk(24, weight: .semibold))
+                        .foregroundStyle(Color.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: 8)
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            promptIndex += 1
+                        }
+                    } label: {
+                        Text("Change")
+                            .font(.hostGrotesk(13, weight: .medium))
+                            .foregroundStyle(Color.scarlet)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Change prompt")
+                }
+
+                Text("Anything counts — a person, a detail, a pause.")
                     .font(.hostGrotesk(14))
                     .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 20)
 
-            VStack(spacing: 10) {
-                ForEach(0..<promptCount, id: \.self) { index in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(stems[index])
-                            .font(.hostGrotesk(12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        TextField("Write a line", text: binding(for: index), axis: .vertical)
-                            .font(.hostGrotesk(16))
-                            .lineLimit(2...4)
-                            .padding(12)
-                            .glassInset(cornerRadius: 12)
+                ZStack(alignment: .topLeading) {
+                    if draft.isEmpty {
+                        Text("Start writing…")
+                            .font(.hostGrotesk(18))
+                            .foregroundStyle(Color.textPrimary.opacity(0.28))
+                            .padding(.top, 8)
+                            .allowsHitTesting(false)
                     }
+
+                    TextEditor(text: $draft)
+                        .font(.hostGrotesk(18))
+                        .foregroundStyle(Color.textPrimary)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 160)
+                        .padding(.horizontal, -4)
                 }
             }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(cornerRadius: 18, shadow: false)
             .padding(.horizontal, 20)
 
             Button {
-                save()
+                saveNote()
             } label: {
-                Text("Save")
+                Text(justSaved ? "Saved" : "Save")
                     .font(.hostGrotesk(15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Color.scarlet, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(
+                        (canSave || justSaved) ? Color.scarlet : Color.primary.opacity(0.2),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
             }
             .buttonStyle(.plain)
+            .disabled(!canSave)
             .padding(.horizontal, 20)
+            .animation(.easeInOut(duration: 0.15), value: justSaved)
 
-            Spacer(minLength: 40)
+            if !todaysNotes.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Today")
+                        .font(.hostGrotesk(13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+
+                    ForEach(todaysNotes, id: \.persistentModelID) { note in
+                        noteRow(note)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+
+            Spacer(minLength: 24)
         }
-        .onAppear {
-            _ = settings
-            loadIfNeeded()
+        .onAppear { _ = settings }
+    }
+
+    private func noteRow(_ note: GratitudeEntry) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !note.prompt.isEmpty {
+                Text(note.prompt)
+                    .font(.hostGrotesk(12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            Text(note.displayText)
+                .font(.hostGrotesk(16))
+                .foregroundStyle(Color.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(note.createdAt, format: .dateTime.hour().minute())
+                .font(.hostGrotesk(11))
+                .foregroundStyle(.secondary.opacity(0.8))
         }
-        .onChange(of: selectedDate) { _, _ in
-            didLoad = false
-            loadIfNeeded()
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassInset(cornerRadius: 14)
+        .contextMenu {
+            Button("Delete", role: .destructive) {
+                modelContext.delete(note)
+                try? modelContext.save()
+            }
         }
     }
 
-    private var daytimeCopy: String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        if Calendar.current.isDateInToday(selectedDate), hour < 17 {
-            return "Tonight’s \(promptCount == 1 ? "one thing" : "\(promptCount) things") — whenever you’re ready."
-        }
-        return "Quiet notes for this day. Private on your devices via iCloud."
-    }
+    private func saveNote() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
 
-    private func binding(for index: Int) -> Binding<String> {
-        switch index {
-        case 0: return $item1
-        case 1: return $item2
-        default: return $item3
-        }
-    }
-
-    private func loadIfNeeded() {
-        guard !didLoad else { return }
-        didLoad = true
-        if let existing {
-            item1 = existing.item1
-            item2 = existing.item2
-            item3 = existing.item3
-        } else {
-            item1 = ""
-            item2 = ""
-            item3 = ""
-        }
-    }
-
-    private func save() {
-        if let existing {
-            existing.item1 = item1
-            existing.item2 = item2
-            existing.item3 = item3
-        } else {
-            modelContext.insert(GratitudeEntry(
-                dayStart: dayStart,
-                item1: item1,
-                item2: item2,
-                item3: item3
-            ))
-        }
+        modelContext.insert(GratitudeEntry(
+            dayStart: dayStart,
+            prompt: currentPrompt,
+            body: text
+        ))
         try? modelContext.save()
         GratitudeReminderScheduler.reschedule(using: settings)
+
+        draft = ""
+        justSaved = true
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        #endif
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            justSaved = false
+        }
+        promptIndex += 1
     }
 }
 

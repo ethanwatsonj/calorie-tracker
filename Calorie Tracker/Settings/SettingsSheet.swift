@@ -41,7 +41,7 @@ struct SettingsSheet: View {
                 }
 
                 Section {
-                    Text("Create and edit routines from the Routines module. Nothing is pre-installed.")
+                    Text("Add routines from the + button on Today. They show up as day items you can start or complete. Nothing is pre-installed.")
                         .font(.hostGrotesk(13))
                         .foregroundStyle(.secondary)
                 } header: {
@@ -101,28 +101,6 @@ struct SettingsSheet: View {
                 }
 
                 Section {
-                    Stepper(
-                        value: Binding(
-                            get: { gratitudeSettings.promptsPerEntry },
-                            set: {
-                                gratitudeSettings.promptsPerEntry = min(max($0, 1), 3)
-                                try? modelContext.save()
-                            }
-                        ),
-                        in: 1...3
-                    ) {
-                        Text("Lines per entry: \(gratitudeSettings.promptsPerEntry)")
-                    }
-
-                    Picker("Prompt style", selection: Binding(
-                        get: { gratitudeSettings.promptStyle },
-                        set: { gratitudeSettings.promptStyle = $0; try? modelContext.save() }
-                    )) {
-                        ForEach(GratitudePromptStyle.allCases) { style in
-                            Text(style.label).tag(style)
-                        }
-                    }
-
                     Toggle("Evening reminder", isOn: Binding(
                         get: { gratitudeSettings.reminderEnabled },
                         set: {
@@ -156,12 +134,15 @@ struct SettingsSheet: View {
                     }
                 } header: {
                     Text("Gratitude")
+                } footer: {
+                    Text("One prompt and a free-write. You can save more than one note in a day.")
+                        .font(.hostGrotesk(12))
                 }
 
                 Section {
                     LabeledContent("App", value: "Dew")
                     LabeledContent("Bundle ID", value: "ewew.design.Calorie-Tracker")
-                    Text("Calories, routines, and journal sync with your private iCloud database. Tagalog cloud replies use OpenAI when enabled and never store raw audio by default.")
+                    Text("Calories, routines, and gratitude sync with your private iCloud database. Tagalog cloud replies use OpenAI when enabled and never store raw audio by default.")
                         .font(.hostGrotesk(12))
                         .foregroundStyle(.secondary)
                 } header: {

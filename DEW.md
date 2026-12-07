@@ -17,11 +17,16 @@ Provide a key either:
 
 Kill switch: **Settings → Cloud AI corrections** (default on). Offline / kill-switch / missing key → practice + self-rate still complete Tagalog routines.
 
-## Modules in this cut
+## Day surface (home)
 
-- Day rail: Calories · Routines · Tagalog · Journal
-- User-created routines (manual + Tagalog practice + **Timer** kinds; empty by default)
-- Timer routines: duration (default 15 min), dedicated countdown page, wall-clock session + local notification so leaving the page / backgrounding still finishes; marks the day done
-- Gratitude journal (1–3 lines, optional evening reminder)
-- Tagalog practice loop with CEFR snapshot + linked routine completion
-- Unified Settings (calories goals + module prefs + privacy copy)
+Home is one day: calorie ring + food first, then any routines for that day as start/complete cards, then gratitude. No module tab rail.
+
+Global **+** adds food, speak-food, a new routine, Tagalog practice, or gratitude.
+
+## Also in this cut
+
+- User-created routines (manual + Tagalog practice + **Timer**; empty by default)
+- Timer routines: duration (default 15 min), countdown page, wall-clock + notification; marks the day done
+- **Gratitude:** one strong prompt + spacious free-write (Change prompt); multiple notes/day as a quiet timeline — not a 1/2/3 form
+- Tagalog practice with CEFR snapshot + linked routine completion
+- Unified Settings
