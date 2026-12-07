@@ -575,6 +575,8 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 10) {
                 DaySectionHeader(title: "Calories")
                     .padding(.horizontal, 20)
+                HomeCoffeeQuickAdd(selectedDate: selectedDate)
+                    .padding(.horizontal, 20)
                 foodListSection
                     .padding(.horizontal)
             }
@@ -754,6 +756,8 @@ struct ContentView: View {
 
                             VStack(alignment: .leading, spacing: 10) {
                                 DaySectionHeader(title: "Calories")
+                                    .padding(.horizontal, 16)
+                                HomeCoffeeQuickAdd(selectedDate: selectedDate)
                                     .padding(.horizontal, 16)
                                 foodListSection
                                     .padding(.horizontal, 12)
@@ -1542,19 +1546,16 @@ struct AddFoodSheet: View {
 // MARK: - Quick Add Coffee Card
 
 struct QuickAddCoffeeCard: View {
-    @State private var milkEnabled = true
-    @State private var sweetEnabled = false
+    @AppStorage(CoffeeQuickAdd.milkDefaultsKey) private var milkEnabled = true
+    @AppStorage(CoffeeQuickAdd.sugarDefaultsKey) private var sugarEnabled = false
     let onAdd: (String, Int) -> Void
 
     private var totalCalories: Int {
-        (milkEnabled ? 100 : 5) + (sweetEnabled ? 50 : 0)
+        CoffeeQuickAdd.calories(milk: milkEnabled, sugar: sugarEnabled)
     }
 
     private var coffeeName: String {
-        var parts = ["Coffee"]
-        if milkEnabled { parts.append("Milk") }
-        if sweetEnabled { parts.append("Sweet") }
-        return parts.count == 1 ? "Black Coffee" : parts.joined(separator: " + ")
+        CoffeeQuickAdd.name(milk: milkEnabled, sugar: sugarEnabled)
     }
 
     var body: some View {
@@ -1589,25 +1590,25 @@ struct QuickAddCoffeeCard: View {
 
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) {
-                        sweetEnabled.toggle()
+                        sugarEnabled.toggle()
                     }
                 } label: {
                     LucideIcon(type: .droplet, size: 16,
-                               color: sweetEnabled ? .white : .secondary)
+                               color: sugarEnabled ? .white : .secondary)
                         .frame(width: 38, height: 38)
                         .background(
-                            sweetEnabled ? AnyShapeStyle(Color.scarlet) : AnyShapeStyle(.regularMaterial),
+                            sugarEnabled ? AnyShapeStyle(Color.scarlet) : AnyShapeStyle(.regularMaterial),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                         )
                         .overlay {
-                            if !sweetEnabled {
+                            if !sugarEnabled {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .strokeBorder(Color.glassStroke(opacity: 0.35), lineWidth: 0.5)
                             }
                         }
                 }
                 .buttonStyle(.plain)
-                .help("Sweet")
+                .help("Sugar")
             }
 
             Spacer()
