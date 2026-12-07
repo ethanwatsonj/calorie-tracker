@@ -122,58 +122,61 @@ struct RoutineRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button {
-                handlePrimary()
-            } label: {
-                Image(systemName: isComplete ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 24))
-                    .foregroundStyle(isComplete ? Color.ringGood : Color.textPrimary.opacity(0.28))
-            }
-            .buttonStyle(.plain)
-            .disabled(linkedOnlyIncomplete)
-            .opacity(linkedOnlyIncomplete ? 0.55 : 1)
-
-            Button {
-                handlePrimary()
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(routine.title)
-                        .font(.hostGrotesk(16, weight: .medium))
-                        .foregroundStyle(Color.textPrimary)
-                        .strikethrough(isComplete, color: .secondary)
-                    Text(subtitle)
-                        .font(.hostGrotesk(12))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Button(action: onEdit) {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .semibold))
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(routine.title)
+                    .font(.hostGrotesk(16, weight: .medium))
+                    .foregroundStyle(isComplete ? Color.textPrimary.opacity(0.55) : Color.textPrimary)
+                Text(subtitle)
+                    .font(.hostGrotesk(12))
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { onEdit() }
+
+            Button {
+                handleAction()
+            } label: {
+                Text(actionLabel)
+                    .font(.hostGrotesk(14, weight: .semibold))
+                    .foregroundStyle(actionIsAccent ? Color.scarlet : Color.textPrimary.opacity(0.45))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(actionLabel)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .glassInset(cornerRadius: 14)
     }
 
-    private var linkedOnlyIncomplete: Bool {
-        (routine.kind == .tagalogPractice || routine.kind == .timer) && !isComplete && !timerActive
+    private var actionLabel: String {
+        switch routine.kind {
+        case .manual:
+            return isComplete ? "Undo" : "Done"
+        case .tagalogPractice:
+            return isComplete ? "Again" : "Practice"
+        case .timer:
+            if timerActive { return "Open" }
+            return isComplete ? "Again" : "Start"
+        }
+    }
+
+    private var actionIsAccent: Bool {
+        switch routine.kind {
+        case .manual:
+            return !isComplete
+        case .tagalogPractice, .timer:
+            return true
+        }
     }
 
     private var subtitle: String {
         switch routine.kind {
         case .manual:
-            return isComplete ? "Done" : "Tap to complete"
+            return isComplete ? "Done for today" : "Mark when finished"
         case .tagalogPractice:
-            return isComplete ? "Practice done" : "Opens Tagalog practice"
+            return isComplete ? "Practice done" : "Tagalog session"
         case .timer:
             if isComplete { return "Done · \(routine.resolvedTimerMinutes) min" }
             if timerActive {
@@ -182,11 +185,11 @@ struct RoutineRow: View {
                 let s = remaining % 60
                 return String(format: "Running · %d:%02d left", m, s)
             }
-            return "\(routine.resolvedTimerMinutes) min timer"
+            return "\(routine.resolvedTimerMinutes) min"
         }
     }
 
-    private func handlePrimary() {
+    private func handleAction() {
         switch routine.kind {
         case .manual:
             RoutineCompletionService.toggleManual(routine: routine, on: selectedDate, in: modelContext)
