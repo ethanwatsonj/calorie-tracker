@@ -10,6 +10,7 @@ struct RoutinesView: View {
 
     @State private var showingEditor = false
     @State private var editingRoutine: Routine?
+    @State private var timerRoutine: Routine?
 
     private var scheduledToday: [Routine] {
         routines.filter { $0.isScheduled(on: selectedDate) }
@@ -44,6 +45,7 @@ struct RoutinesView: View {
                             routine: routine,
                             selectedDate: selectedDate,
                             onOpenTagalog: onOpenTagalog,
+                            onOpenTimer: { timerRoutine = routine },
                             onEdit: {
                                 editingRoutine = routine
                                 showingEditor = true
@@ -56,8 +58,19 @@ struct RoutinesView: View {
 
             Spacer(minLength: 40)
         }
+        .onAppear {
+            RoutineTimerSession.shared.reconcileIfNeeded(in: modelContext)
+        }
         .sheet(isPresented: $showingEditor) {
             RoutineEditorSheet(routine: editingRoutine)
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { timerRoutine != nil },
+            set: { if !$0 { timerRoutine = nil } }
+        )) {
+            if let timerRoutine {
+                RoutineTimerView(routine: timerRoutine, selectedDate: selectedDate)
+            }
         }
     }
 
@@ -65,7 +78,7 @@ struct RoutinesView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("No routines yet")
                 .font(.hostGrotesk(17, weight: .semibold))
-            Text("Add the ones you actually do — e.g. wash face. Nothing is pre-installed.")
+            Text("Add the ones you actually do — e.g. wash face, or a 15‑minute yoga timer. Nothing is pre-installed.")
                 .font(.hostGrotesk(14))
                 .foregroundStyle(.secondary)
             Button {
@@ -93,6 +106,7 @@ private struct RoutineRow: View {
     let routine: Routine
     let selectedDate: Date
     var onOpenTagalog: (() -> Void)?
+    var onOpenTimer: (() -> Void)?
     var onEdit: () -> Void
 
     private var check: RoutineCheck? {
@@ -101,6 +115,10 @@ private struct RoutineRow: View {
 
     private var isComplete: Bool {
         check?.completedAt != nil
+    }
+
+    private var timerActive: Bool {
+        RoutineTimerSession.shared.isRunning(routineID: routine.id)
     }
 
     var body: some View {
@@ -113,8 +131,8 @@ private struct RoutineRow: View {
                     .foregroundStyle(isComplete ? Color.ringGood : Color.textPrimary.opacity(0.28))
             }
             .buttonStyle(.plain)
-            .disabled(routine.kind == .tagalogPractice && !isComplete)
-            .opacity(routine.kind == .tagalogPractice && !isComplete ? 0.55 : 1)
+            .disabled(linkedOnlyIncomplete)
+            .opacity(linkedOnlyIncomplete ? 0.55 : 1)
 
             Button {
                 handlePrimary()
@@ -146,12 +164,25 @@ private struct RoutineRow: View {
         .glassInset(cornerRadius: 14)
     }
 
+    private var linkedOnlyIncomplete: Bool {
+        (routine.kind == .tagalogPractice || routine.kind == .timer) && !isComplete && !timerActive
+    }
+
     private var subtitle: String {
         switch routine.kind {
         case .manual:
             return isComplete ? "Done" : "Tap to complete"
         case .tagalogPractice:
             return isComplete ? "Practice done" : "Opens Tagalog practice"
+        case .timer:
+            if isComplete { return "Done · \(routine.resolvedTimerMinutes) min" }
+            if timerActive {
+                let remaining = RoutineTimerSession.shared.remainingSeconds
+                let m = remaining / 60
+                let s = remaining % 60
+                return String(format: "Running · %d:%02d left", m, s)
+            }
+            return "\(routine.resolvedTimerMinutes) min timer"
         }
     }
 
@@ -161,6 +192,8 @@ private struct RoutineRow: View {
             RoutineCompletionService.toggleManual(routine: routine, on: selectedDate, in: modelContext)
         case .tagalogPractice:
             onOpenTagalog?()
+        case .timer:
+            onOpenTimer?()
         }
     }
 }
@@ -177,6 +210,7 @@ struct RoutineEditorSheet: View {
     @State private var kind: RoutineKind = .manual
     @State private var scheduleKind: RoutineScheduleKind = .daily
     @State private var isEnabled = true
+    @State private var timerMinutes = 15
 
     private var isEditing: Bool { routine != nil }
 
@@ -198,6 +232,12 @@ struct RoutineEditorSheet: View {
                     Text(kind.detail)
                         .font(.hostGrotesk(12))
                         .foregroundStyle(.secondary)
+
+                    if kind == .timer {
+                        Stepper(value: $timerMinutes, in: 1...180) {
+                            Text("Duration: \(timerMinutes) min")
+                        }
+                    }
                 }
 
                 Section("Schedule") {
@@ -213,6 +253,9 @@ struct RoutineEditorSheet: View {
                     Section {
                         Button("Delete routine", role: .destructive) {
                             if let routine {
+                                if RoutineTimerSession.shared.isRunning(routineID: routine.id) {
+                                    RoutineTimerSession.shared.cancel()
+                                }
                                 modelContext.delete(routine)
                                 try? modelContext.save()
                             }
@@ -243,6 +286,14 @@ struct RoutineEditorSheet: View {
                     kind = routine.kind
                     scheduleKind = routine.scheduleKind
                     isEnabled = routine.isEnabled
+                    timerMinutes = routine.resolvedTimerMinutes
+                } else if kind == .timer {
+                    timerMinutes = 15
+                }
+            }
+            .onChange(of: kind) { _, newKind in
+                if newKind == .timer, timerMinutes < 1 {
+                    timerMinutes = 15
                 }
             }
         }
@@ -252,6 +303,7 @@ struct RoutineEditorSheet: View {
     private func save() {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        let minutes = min(max(timerMinutes, 1), 180)
 
         if let routine {
             routine.title = trimmed
@@ -259,6 +311,7 @@ struct RoutineEditorSheet: View {
             routine.kind = kind
             routine.scheduleKind = scheduleKind
             routine.isEnabled = isEnabled
+            routine.timerDurationMinutes = minutes
         } else {
             let nextIndex = (routines.map(\.sortIndex).max() ?? -1) + 1
             modelContext.insert(Routine(
@@ -266,7 +319,8 @@ struct RoutineEditorSheet: View {
                 detail: detail,
                 kind: kind,
                 sortIndex: nextIndex,
-                scheduleKind: scheduleKind
+                scheduleKind: scheduleKind,
+                timerDurationMinutes: minutes
             ))
         }
         try? modelContext.save()

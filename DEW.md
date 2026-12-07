@@ -20,7 +20,8 @@ Kill switch: **Settings → Cloud AI corrections** (default on). Offline / kill-
 ## Modules in this cut
 
 - Day rail: Calories · Routines · Tagalog · Journal
-- User-created routines (manual + Tagalog practice kinds; empty by default)
+- User-created routines (manual + Tagalog practice + **Timer** kinds; empty by default)
+- Timer routines: duration (default 15 min), dedicated countdown page, wall-clock session + local notification so leaving the page / backgrounding still finishes; marks the day done
 - Gratitude journal (1–3 lines, optional evening reminder)
 - Tagalog practice loop with CEFR snapshot + linked routine completion
 - Unified Settings (calories goals + module prefs + privacy copy)

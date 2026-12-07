@@ -262,7 +262,12 @@ struct ContentView: View {
             reconcileSyncedData()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { reconcileSyncedData() }
+            if phase == .active {
+                RoutineTimerSession.shared.endBackgroundGrace()
+                reconcileSyncedData()
+            } else if phase == .background {
+                RoutineTimerSession.shared.beginBackgroundGrace()
+            }
         }
         .onOpenURL { url in
             if url.scheme == "calorietracker" && url.host == "voice" {
@@ -273,6 +278,7 @@ struct ContentView: View {
 
     private func reconcileSyncedData() {
         SettingsDeduplicator.deduplicateIfNeeded(in: modelContext)
+        RoutineTimerSession.shared.reconcileIfNeeded(in: modelContext)
         updateWidgetData()
     }
 

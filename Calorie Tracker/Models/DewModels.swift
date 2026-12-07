@@ -14,6 +14,7 @@ enum DewDay {
 enum RoutineKind: String, Codable, CaseIterable, Identifiable {
     case manual
     case tagalogPractice
+    case timer
 
     var id: String { rawValue }
 
@@ -21,6 +22,7 @@ enum RoutineKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .manual: return "Manual"
         case .tagalogPractice: return "Tagalog practice"
+        case .timer: return "Timer"
         }
     }
 
@@ -28,6 +30,7 @@ enum RoutineKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .manual: return "Tap to mark done for the day."
         case .tagalogPractice: return "Opens Tagalog practice; finishing a session marks it done."
+        case .timer: return "Opens a countdown; finishing the timer marks it done."
         }
     }
 }
@@ -51,6 +54,7 @@ enum RoutineScheduleKind: String, Codable, CaseIterable, Identifiable {
 enum RoutineCompletionSource: String, Codable {
     case manual
     case linkedSession
+    case timer
 }
 
 @Model
@@ -68,6 +72,8 @@ final class Routine {
     /// Minutes from midnight; nil means no reminder.
     var reminderMinutes: Int?
     var requiresNote: Bool = false
+    /// Duration for `.timer` routines. Default 15 minutes (yoga-length).
+    var timerDurationMinutes: Int = 15
     @Relationship(deleteRule: .cascade, inverse: \RoutineCheck.routine)
     var checks: [RoutineCheck]? = []
 
@@ -81,6 +87,10 @@ final class Routine {
         set { scheduleKindRaw = newValue.rawValue }
     }
 
+    var resolvedTimerMinutes: Int {
+        min(max(timerDurationMinutes, 1), 180)
+    }
+
     init(
         title: String,
         detail: String = "",
@@ -89,7 +99,8 @@ final class Routine {
         scheduleKind: RoutineScheduleKind = .daily,
         customWeekdaysMask: Int = 0,
         reminderMinutes: Int? = nil,
-        requiresNote: Bool = false
+        requiresNote: Bool = false,
+        timerDurationMinutes: Int = 15
     ) {
         self.title = title
         self.detail = detail
@@ -99,6 +110,7 @@ final class Routine {
         self.customWeekdaysMask = customWeekdaysMask
         self.reminderMinutes = reminderMinutes
         self.requiresNote = requiresNote
+        self.timerDurationMinutes = timerDurationMinutes
     }
 
     func isScheduled(on date: Date, calendar: Calendar = .current) -> Bool {
@@ -464,5 +476,50 @@ enum RoutineCompletionService {
             ))
         }
         try? context.save()
+    }
+
+    /// Marks a single timer routine complete for `day` (idempotent).
+    @discardableResult
+    static func completeTimer(
+        routine: Routine,
+        on day: Date,
+        in context: ModelContext,
+        at completedAt: Date = Date()
+    ) -> Bool {
+        guard routine.kind == .timer else { return false }
+        let dayStart = DewDay.start(of: day)
+        if let existing = check(for: routine, on: day) {
+            if existing.completedAt == nil {
+                existing.completedAt = completedAt
+                existing.completionSource = .timer
+                try? context.save()
+                return true
+            }
+            return false
+        }
+        context.insert(RoutineCheck(
+            routine: routine,
+            dayStart: dayStart,
+            completedAt: completedAt,
+            source: .timer
+        ))
+        try? context.save()
+        return true
+    }
+
+    /// Completes a timer routine by persisted UUID (used after background / notification).
+    @discardableResult
+    static func completeTimer(
+        routineID: UUID,
+        on day: Date,
+        in context: ModelContext,
+        at completedAt: Date = Date()
+    ) -> Bool {
+        let descriptor = FetchDescriptor<Routine>()
+        guard let routines = try? context.fetch(descriptor),
+              let routine = routines.first(where: { $0.id == routineID }) else {
+            return false
+        }
+        return completeTimer(routine: routine, on: day, in: context, at: completedAt)
     }
 }
