@@ -66,80 +66,58 @@ struct HomeCoffeeQuickAdd: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            LucideIcon(type: .coffee, size: 18, color: .white)
-                .frame(width: 40, height: 40)
-                .background(Color.scarlet, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // One quiet surface; scarlet only on the Add text — no competing filled blocks.
+        HStack(alignment: .center, spacing: 12) {
+            LucideIcon(type: .coffee, size: 18, color: .textPrimary.opacity(0.55))
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("Coffee")
                     .font(.hostGrotesk(16, weight: .semibold))
                     .foregroundStyle(Color.textPrimary)
-                Text("\(totalCalories) cal")
-                    .font(.hostGrotesk(13))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(.easeInOut(duration: 0.15), value: totalCalories)
+
+                HStack(spacing: 6) {
+                    Text("\(totalCalories) cal")
+                        .font(.hostGrotesk(13))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(.easeInOut(duration: 0.15), value: totalCalories)
+
+                    Text("·")
+                        .font(.hostGrotesk(13))
+                        .foregroundStyle(.secondary.opacity(0.5))
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            sugarEnabled.toggle()
+                        }
+                    } label: {
+                        Text(sugarEnabled ? "with sugar" : "no sugar")
+                            .font(.hostGrotesk(13, weight: .medium))
+                            .foregroundStyle(Color.textPrimary.opacity(0.7))
+                            .underline(color: Color.textPrimary.opacity(0.2))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(sugarEnabled ? "Sugar on" : "Sugar off")
+                    .accessibilityHint("Toggle sugar for coffee")
+                }
             }
 
             Spacer(minLength: 8)
 
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    sugarEnabled.toggle()
-                }
-            } label: {
-                Text(sugarEnabled ? "Sugar" : "No sugar")
-                    .font(.hostGrotesk(13, weight: .semibold))
-                    .foregroundStyle(sugarEnabled ? .white : Color.textPrimary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background {
-                        Capsule(style: .continuous)
-                            .fill(sugarEnabled ? Color.scarlet : Color.clear)
-                            .background {
-                                if !sugarEnabled {
-                                    Capsule(style: .continuous)
-                                        .fill(.regularMaterial)
-                                }
-                            }
-                            .overlay {
-                                Capsule(style: .continuous)
-                                    .strokeBorder(
-                                        sugarEnabled ? Color.clear : Color.glassStroke(opacity: 0.4),
-                                        lineWidth: 0.5
-                                    )
-                            }
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(sugarEnabled ? "Sugar on" : "Sugar off")
-            .accessibilityHint("Toggle sugar for coffee")
-
-            Button {
                 addCoffee()
             } label: {
-                Group {
-                    if didAddFlash {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                    } else {
-                        Text("Add")
-                            .font(.hostGrotesk(14, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
-                }
-                .frame(minWidth: 52)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Color.scarlet, in: Capsule(style: .continuous))
+                Text(didAddFlash ? "Added" : "Add")
+                    .font(.hostGrotesk(15, weight: .semibold))
+                    .foregroundStyle(Color.scarlet)
+                    .contentTransition(.opacity)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Add coffee")
         }
-        .padding(12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
         .glassInset(cornerRadius: 16)
     }
 
