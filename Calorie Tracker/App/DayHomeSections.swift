@@ -39,6 +39,10 @@ struct DayRoutinesSection: View {
                 .onAppear {
                     RoutineTimerSession.shared.reconcileIfNeeded(in: modelContext)
                 }
+                .onChange(of: RoutineTimerSession.shared.remainingSeconds) { _, remaining in
+                    guard remaining <= 0, RoutineTimerSession.shared.isActive else { return }
+                    _ = RoutineTimerSession.shared.reconcileIfNeeded(in: modelContext)
+                }
             }
         }
     }

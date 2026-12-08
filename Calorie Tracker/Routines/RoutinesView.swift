@@ -109,6 +109,8 @@ struct RoutineRow: View {
     var onOpenTimer: (() -> Void)?
     var onEdit: () -> Void
 
+    private var timerSession: RoutineTimerSession { .shared }
+
     private var check: RoutineCheck? {
         RoutineCompletionService.check(for: routine, on: selectedDate)
     }
@@ -118,7 +120,11 @@ struct RoutineRow: View {
     }
 
     private var timerActive: Bool {
-        RoutineTimerSession.shared.isRunning(routineID: routine.id)
+        timerSession.isRunning(routineID: routine.id)
+    }
+
+    private var timerCounting: Bool {
+        timerActive && !timerSession.isPaused
     }
 
     var body: some View {
@@ -126,7 +132,7 @@ struct RoutineRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(routine.title)
                     .font(.hostGrotesk(16, weight: .medium))
-                    .foregroundStyle(isComplete ? Color.textPrimary.opacity(0.55) : Color.textPrimary)
+                    .foregroundStyle(isComplete && !timerActive ? Color.textPrimary.opacity(0.55) : Color.textPrimary)
                 Text(subtitle)
                     .font(.hostGrotesk(12))
                     .foregroundStyle(.secondary)
@@ -151,6 +157,10 @@ struct RoutineRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .glassInset(cornerRadius: 14)
+        .onChange(of: timerSession.remainingSeconds) { _, remaining in
+            guard timerActive, remaining <= 0 else { return }
+            _ = timerSession.reconcileIfNeeded(in: modelContext)
+        }
     }
 
     private var actionLabel: String {
@@ -160,12 +170,17 @@ struct RoutineRow: View {
         case .tagalogPractice:
             return isComplete ? "Again" : "Practice"
         case .timer:
-            return isComplete ? "Undo" : "Done"
+            return timerCounting ? "Pause" : "Start"
         }
     }
 
     private var actionIsAccent: Bool {
-        !isComplete
+        switch routine.kind {
+        case .timer:
+            return !timerCounting
+        default:
+            return !isComplete
+        }
     }
 
     private var subtitle: String {
@@ -175,14 +190,15 @@ struct RoutineRow: View {
         case .tagalogPractice:
             return isComplete ? "Practice done" : "Tagalog session"
         case .timer:
-            if isComplete { return "Done · \(routine.resolvedTimerMinutes) min" }
             if timerActive {
-                let remaining = RoutineTimerSession.shared.remainingSeconds
+                let remaining = timerSession.remainingSeconds
                 let m = remaining / 60
                 let s = remaining % 60
-                return String(format: "Running · %d:%02d left", m, s)
+                let clock = String(format: "%d:%02d", m, s)
+                return timerCounting ? "Running · \(clock) left" : "Paused · \(clock) left"
             }
-            return "\(routine.resolvedTimerMinutes) min · tap to start"
+            if isComplete { return "Done · \(routine.resolvedTimerMinutes) min" }
+            return "\(routine.resolvedTimerMinutes) min"
         }
     }
 
@@ -204,18 +220,14 @@ struct RoutineRow: View {
         case .tagalogPractice:
             onOpenTagalog?()
         case .timer:
-            if isComplete {
-                RoutineCompletionService.clearTimerCompletion(
-                    routine: routine,
-                    on: selectedDate,
-                    in: modelContext
-                )
+            if timerActive {
+                if timerSession.isPaused {
+                    timerSession.resume()
+                } else {
+                    timerSession.pause()
+                }
             } else {
-                _ = RoutineCompletionService.completeTimer(
-                    routine: routine,
-                    on: selectedDate,
-                    in: modelContext
-                )
+                timerSession.start(routine: routine, on: selectedDate)
             }
         }
     }
